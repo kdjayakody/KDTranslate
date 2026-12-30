@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      BLOOD_VERSION: 0.0.28
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Clang and lld
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+      - name: Install Blood
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version "$BLOOD_VERSION"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Engine tests
+        working-directory: engine
+        run: |
+          blood --version
+          blood test
+          blood check
+          blood lint
+      - name: Build the WebAssembly engine
+        run: ./build.sh
+      - name: Translation smoke test
+        run: node scripts/smoke.mjs web
+      - name: Check JavaScript syntax
+        run: |
+          node --check web/worker.js
+          node --check scripts/smoke.mjs
