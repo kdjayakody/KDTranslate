@@ -1,0 +1,765 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 KD Jayakody
+
+namespace ensi.talk.data
+
+/// What the talkative mode prefers while the model writes Sinhala. A sign, a
+/// strength, then how a piece of the vocabulary starts. `_` is the start of a
+/// word, a final `.` asks for the whole piece, and `*` in front matches the
+/// end of a piece instead.
+pub const SINHALA: str = """
+-9_ඔබ
++3_ඔයා
+-9_ඔහු
+-9_ඇය
+-9_ඔවුන්
+-6_ඔවුහු
++3_එයා
+-4_මෙය
+-4_එය.
+-4_එයට.
+-4_එයින්.
++2_මේක
++2_ඒක
+-4_මෙම.
+-4_එම.
+-4_අප.
+-4_අපට.
+-4_අපගේ.
+-4_මාගේ.
+-4*මි
+-4*ීමට
+-4*ෑමට
+-4*ාමට
+-4*යේය
+-4*ෙහිය
+-4_අවශ්‍ය
++3_ඕනේ
++2_ඕන.
+-2_ඕනෑ
+-4_යුතු
+-5_යා.
+-5_කළ.
+-4_හැකි
+-4_හැක
++2_පුළුවන්
+-4_නොහැකි
++1_බැහැ
+-4_නැත.
+-4_නොමැති
+-3_නොව
++2_නෙවෙයි
++1_නැතුව
+-2_සඳහා
+-3_සමඟ
+-3_සමග
++3_එක්ක
+-3_පිළිබඳ
+-3_නමුත්
++2_ඒත්
+-4_යැයි
+-4*දැයි
++2_කියලා
+-4_කුමක්
+-3_කුමන
+-3_කෙසේ
++2_මොක
++2_මොන
+-4_විය.
+-3_වේ.
+-3_ඇත.
+-4_සිටී
+-4_සිටියේය
+-3_සිටින
+-3_පවති
+-2_මිලදී
+-2_පවස
+-2_නැවත
++2_ආපහු
+-2_ආපසු
+-2_සෑම
++1_හැම
+-3_පැමිණ
+-2_සිත
++1_හිත
+-2_උපකාර
++2_උදව්
+-3_කිසිවෙක
++2_කවුරුත්
+-2_කිසිවක්
+-3_හෝ
+-2_මව.
+-2_පියා.
+-2_මිතුර
++1_යාළු
+-2_ඉතා
++1_ගොඩක්
+-2_ජලය
++1_වතුර
+-2_ආහාර
++1_කෑම
+-2_මුදල්
++1_සල්ලි
+-2_නිවස
++1_ගෙදර
+"""
+
+/// Written words the model still uses, and how they are said. Longer entries
+/// first.
+pub const SAID: str = """
+එය=ඒක
+එයට=ඒකට
+ඕනද=ඕනේද
+රැකියාව=රස්සාව
+ප්‍රධානියාට=බොස්ට
+ප්‍රධානියා=බොස්
+කොපමණ=කොච්චර
+යමෙකුට=කාටහරි
+යමෙක්ට=කාටහරි
+යමෙක්=කවුරුහරි
+නිවෙසට=ගෙදරට
+නිවෙස=ගෙදර
+රාත්‍රියේදී=රෑ
+ඇසුණාද=ඇහුණාද
+ඇසුණා=ඇහුණා
+රුධිරයද=ලේද
+රුධිරය=ලේ
+උදෑසන=උදේ
+පසුව=පස්සේ
+මිනිසා=මිනිහා
+පමණි=විතරයි
+පමණක්=විතරක්
+දක්වා=වෙනකම්
+පැරණි=පරණ
+කැඩී ගියා=කැඩුණා
+ගනිමි=ගන්නවා
+දකිමි=දකිනවා
+යමි=යනවා
+එමි=එනවා
+සිටිමි=ඉන්නවා
+දෙමි=දෙනවා
+වෙමි=වෙනවා
+සිතමි=හිතනවා
+දනිමි=දන්නවා
+කියමි=කියනවා
+බලමි=බලනවා
+අපිව උදව්=අපිට උදව්
+මාව උදව්=මට උදව්
+ඔයාව උදව්=ඔයාට උදව්
+එයාව උදව්=එයාට උදව්
+මමෙන්=මගෙන්
+අපවෙන්=අපෙන්
+අපිවෙන්=අපෙන්
+කවදාවත් කවදාවත්=කවදාවත්
+දුටු නැහැ=දැක්කේ නැහැ
+දුටුවා=දැක්කා
+යමක්=මොනවාහරි
+මෙවැනි=මෙහෙම
+එවැනි=එහෙම
+අසල=ළඟ
+මිනිත්තු=විනාඩි
+තිබෙනවා=තියෙනවා
+මුදල=සල්ලි
+මෝටර් රථයේ ය=කාර් එකේ
+මෝටර් රථයේ=කාර් එකේ
+මෝටර් රථයට=කාර් එකට
+මෝටර් රථය=කාර් එක
+කීවා=කිව්වා
+අවසාන වරට=අන්තිම වතාවට
+අවසාන=අන්තිම
+වෛද්‍යවරයා=ඩොක්ටර්
+කාර්යබහුලයි=වැඩ
+සුන්දරව පෙනෙනවා=ලස්සනයි
+ප්‍රමාදයෙන්=පරක්කු වෙලා
+ප්‍රමාදයි=පරක්කුයි
+ගෙදරෙන්=ගෙදරින්
+මෙතැනින්=මෙතනින්
+එතැනින්=එතනින්
+පිටතට=එළියට
+අපි හොයාගන්න කලින්=අපිව හොයාගන්න කලින්
+සිතනවා=හිතනවා
+සිතුවා=හිතුවා
+දරුවා=ළමයා
+දරුවන්=ළමයි
+සහ=ඒ වගේම
+හෝ=නැත්නම්
+එබැවින්=ඒ නිසා
+එමනිසා=ඒ නිසා
+එනමුත්=ඒත්
+කරුණාකර=කරුණාකර
+ඔබගේ=ඔයාගේ
+ඔබේ=ඔයාගේ
+ඔබට=ඔයාට
+ඔබව=ඔයාව
+ඔබලා=ඔයාලා
+ඔබ=ඔයා
+ඔහුගේ=එයාගේ
+ඔහුට=එයාට
+ඔහුව=එයාව
+ඔහු=එයා
+ඇයගේ=එයාගේ
+ඇයට=එයාට
+ඇයව=එයාව
+ඇය=එයා
+ඔවුන්ගේ=එයාලගේ
+ඔවුන්ට=එයාලට
+ඔවුන්ව=එයාලව
+ඔවුන්=එයාලා
+ඔවුහු=එයාලා
+අපගේ=අපේ
+අපට=අපිට
+අපව=අපිව
+අප=අපි
+මාගේ=මගේ
+මාහට=මට
+එයින්=ඒකෙන්
+මෙයින්=මේකෙන්
+මෙය=මේක
+මෙම=මේ
+එම=ඒ
+මෙහි=මෙහෙ
+එහි=එහෙ
+අවශ්‍යයි=ඕනේ
+අවශ්‍ය නැහැ=ඕනේ නැහැ
+අවශ්‍යද=ඕනේද
+ඕනෑ=ඕනේ
+ඕන=ඕනේ
+යා යුතුයි=යන්න ඕනේ
+කළ යුතුයි=කරන්න ඕනේ
+නොමැත=නැහැ
+නොහැකියි=බැහැ
+නොහැක=බැහැ
+නොවේ=නෙවෙයි
+නැත=නැහැ
+හැකියි=පුළුවන්
+හැකිද=පුළුවන්ද
+හැක=පුළුවන්
+කුමක්ද=මොකක්ද
+කුමක්=මොනවා
+කෙසේද=කොහොමද
+සමඟ=එක්ක
+සමග=එක්ක
+පිළිබඳව=ගැන
+පිළිබඳ=ගැන
+නමුත්=ඒත්
+මිතුරා=යාළුවා
+මිතුරෙක්=යාළුවෙක්
+මිතුරන්=යාළුවෝ
+මිතුරිය=යාළුවා
+දියණිය=දුව
+පියා=තාත්තා
+පියාට=තාත්තාට
+පියාගේ=තාත්තාගේ
+මව=අම්මා
+මවට=අම්මාට
+මවගේ=අම්මාගේ
+බිරිඳ=නෝනා
+නිවසට=ගෙදරට
+නිවසේ=ගෙදර
+නිවස=ගෙදර
+මුදල්=සල්ලි
+ජලය=වතුර
+ආහාර=කෑම
+නැවතත්=ආයෙත්
+නැවත=ආයෙත්
+සියල්ලන්ම=හැමෝම
+සියල්ලන්=හැමෝම
+සියල්ල=ඔක්කොම
+සියලුම=ඔක්කොම
+කිසිවෙකු=කවුරුත්
+කිසිවෙක්=කවුරුත්
+කිසිදා=කවදාවත්
+අපි සොයා ගැනීමට පෙර=අපිව හොයාගන්න කලින්
+රාත්‍රිය පුරා=රෑ එළිවෙනකම්
+රාත්‍රියේ=රෑ
+සත්‍යය=ඇත්ත
+සත්‍ය=ඇත්ත
+සොයනවා=හොයනවා
+සොයමින් සිටිති=හොයනවා
+සොයමින් සිටිනවා=හොයනවා
+සොයා ගැනීමට පෙර=හොයාගන්න කලින්
+සොයා ගන්න=හොයාගන්න
+සොයාගන්න=හොයාගන්න
+පෙර=කලින්
+සිටිනවා=ඉන්නවා
+සිටියා=හිටියා
+සිටිති=ඉන්නවා
+සිටී=ඉන්නවා
+සිටියේ=හිටියේ
+සිටින්න=ඉන්න
+පවතිනවා=තියෙනවා
+තිබේ=තියෙනවා
+ඇත=තියෙනවා
+තිබුණි=තිබුණා
+විය=වුණා
+වේ=වෙනවා
+කරයි=කරනවා
+කරමි=කරනවා
+කරමු=කරමු
+කළේය=කළා
+කළාය=කළා
+කියයි=කියනවා
+යයි=යනවා
+එයි=එනවා
+කිසිවක්=මොනවත්
+පිටතට=එළියට
+පිටත=එළියේ
+තුවක්කුය=තුවක්කුව
+නිවැරදියි=හරි
+නිවැරදි=හරි
+වැදගත්යි=වැදගත්
+වැදගත් නැහැ=වැදගත් නැහැ
+නරකයි=නරකයි
+ස්තුතියි=ස්තූතියි
+"""
+
+/// English as it is said, for what the model spells out.
+pub const CONTRACTED: str = """
+I do not=I don't
+do not=don't
+Do not=Don't
+does not=doesn't
+did not=didn't
+I am=I'm
+I have been=I've been
+I will=I'll
+You are=You're
+you are=you're
+We are=We're
+we are=we're
+They are=They're
+they are=they're
+He is=He's
+he is=he's
+She is=She's
+she is=she's
+It is=It's
+it is=it's
+That is=That's
+that is=that's
+cannot=can't
+can not=can't
+is not=isn't
+are not=aren't
+was not=wasn't
+were not=weren't
+will not=won't
+would not=wouldn't
+could not=couldn't
+should not=shouldn't
+have not=haven't
+has not=hasn't
+let us=let's
+Let us=Let's
+"""
+
+/// Words that lose their capital after a comma.
+pub const LOWER: str = """
+The
+A
+An
+He
+She
+It
+It's
+They
+We
+You
+You're
+Your
+My
+His
+Her
+This
+That
+That's
+There
+What
+Why
+Where
+Who
+How
+When
+Do
+Don't
+Did
+Is
+Are
+Can
+If
+Because
+Let
+Let's
+Come
+Go
+Get
+Give
+Please
+No
+Yes
+Sir
+Brother
+Right
+Wake
+Listen
+Look
+Wait
+Stop
+Nobody
+Everyone
+Everything
+Nothing
+He's
+She's
+They're
+We're
+What's
+Where's
+Who's
+Thank
+Thanks
+Tell
+Put
+Sit
+Stand
+Leave
+Take
+Trust
+Maybe
+Not
+Just
+Hurry
+Well
+So
+Mom
+Mother
+Father
+Son
+Man
+Boss
+Doctor
+"""
+
+/// Sentences of the talkative mode, class c of phrases_data.blood.
+pub const CHAT: str = """
+what the hell are you doing?=ඔයා මොන මගුලක්ද කරන්නේ?|උඹ මොන මගුලක්ද කරන්නේ
+what the hell are you doing here?|what the hell are you doing here?=ඔයා මොන මගුලක්ද මෙහෙ කරන්නේ?
+what are you doing here?=ඔයා මොකද මෙහෙ කරන්නේ?|ඔයා මෙහෙ මොකද කරන්නේ|ඔයා මොකද මෙතන කරන්නේ|ඔයා මෙතන මොකද කරන්නේ|මොකද මෙහෙ කරන්නේ
+what the hell?|what the fuck?=මොන මගුලක්ද මේ?|මොන මගුලක්ද
+what the hell is this?=මේ මොන මගුලක්ද?
+what's going on?|what is happening?|what's going on here?=මොකද වෙන්නේ?|මොකද මේ වෙන්නේ|මොනවද වෙන්නේ
+what's wrong?|what's the matter?|what's wrong with you?=මොකද වුණේ?|ඔයාට මොකද වුණේ|මොකද අවුල
+what's up?=මොකද වෙන්නේ?|මොකෝ වෙන්නේ
+what do you mean?=ඔයා මොකක්ද කියන්නේ?|ඔයා අදහස් කරන්නේ මොකක්ද|මොකක්ද ඒ කිව්වේ
+what did you say?=ඔයා මොකක්ද කිව්වේ?|මොකක්ද කිව්වේ|ඔයා මොනවද කිව්වේ
+what did {s0} say to {m0}?|what did {s0} tell {m0}?={s2} {m2} මොනවද කිව්වේ?|{s2} {m2} මොකක්ද කිව්වේ
+what did {s0} say?={s2} මොනවද කිව්වේ?|{s2} මොකක්ද කිව්වේ
+what are you talking about?=ඔයා මොනවා ගැනද මේ කියන්නේ?|ඔයා මොනවද මේ කියන්නේ|ඔයා මොනවා ගැනද කතා කරන්නේ
+what do you want from me?=ඔයාට මගෙන් මොනවද ඕනේ?|ඔයාට මගෙන් මොකක්ද ඕනේ
+what are we going to do?|what do we do?|what do we do now?|what now?=දැන් අපි මොකද කරන්නේ?|අපි මොකද කරන්නේ|දැන් මොකද කරන්නේ
+what should I do?|what do I do?=මම මොකද කරන්නේ?|මම මොකක්ද කරන්න ඕනේ
+what have you done?|what did you do?=ඔයා මොකක්ද කළේ?|ඔයා මොනවද කළේ|ඔයා මොකද කළේ
+who the hell are you?=ඔයා කවුද මේ?|උඹ කවුද
+who sent you?|who sent you here?=කවුද ඔයාව එව්වේ?|ඔයාව එව්වේ කවුද|කවුද ඔයාව මෙහෙට එව්වේ|ඔයාව මෙහෙට එව්වේ කවුද
+who did this?=මේක කළේ කවුද?|කවුද මේක කළේ
+who told you?|who told you that?=ඔයාට ඒක කිව්වේ කවුද?|කවුද ඔයාට ඒක කිව්වේ|කවුද ඔයාට කිව්වේ|ඔයාට කවුද කිව්වේ
+who cares?=කාටද ගාණක් තියෙන්නේ?|ඉතින් මොකද
+who's there?=කවුද ඒ?|කවුද එතන
+who do you think you are?=ඔයා හිතන්නේ ඔයා කවුරු කියලද?
+where have you been?=ඔයා කොහෙද හිටියේ?|කොහෙද හිටියේ
+where are we?=අපි මේ කොහෙද ඉන්නේ?|අපි කොහෙද ඉන්නේ
+where is everybody?|where is everyone?=හැමෝම කොහෙද?
+where did {s0} go?={s2} කොහෙද ගියේ?|{s2} කොහේද ගියේ
+where is {s0}?={s2} කොහෙද?|{s2} කොහෙද ඉන්නේ|{s2} ඉන්නේ කොහෙද
+how do you know?|how did you know?|how do you know that?=ඔයා කොහොමද දන්නේ?|ඔයා ඒක දන්නේ කොහොමද|ඔයා ඒක කොහොමද දන්නේ|කොහොමද දන්නේ
+how did you get here?=ඔයා මෙහෙට ආවේ කොහොමද?|ඔයා කොහොමද මෙහෙට ආවේ
+how did this happen?|how did that happen?=මේක වුණේ කොහොමද?|කොහොමද මේක වුණේ|ඒක කොහොමද වුණේ
+how dare you?|how dare you=ඔයාට කොච්චර හයියක්ද?
+how could you?|how could you do this to me?|how could you do that?=ඔයාට කොහොමද මෙහෙම කරන්න හිතුණේ?
+why not?=ඇයි බැරි?|ඇයි ඒ
+why are you here?=ඔයා ඇයි මෙහෙ?|ඔයා මෙහෙ ආවේ ඇයි|ඇයි ඔයා මෙහෙ ආවේ
+why are you doing this?|why are you doing this to me?=ඔයා ඇයි මේක කරන්නේ?|ඔයා ඇයි මෙහෙම කරන්නේ|ඇයි මෙහෙම කරන්නේ
+why me?=ඇයි මම?|ඇයි මටම
+why should I?=ඇයි මම?
+are you okay?|are you all right?|you okay?=ඔයාට කරදරයක් නැහැ නේද?|ඔයා හොඳින්ද|ඔයා හොඳින් නේද|ඔයාට හොඳයිද
+are you sure?|are you sure about that?|you sure?=ඔයාට ෂුවර්ද?|ෂුවර්ද|ඔයාට විශ්වාසද
+are you kidding me?|are you kidding?|you're kidding|you must be joking=විහිළු කරනවද?|ඔයා විහිළු කරනවද|ඔයා මට විහිළු කරනවද
+are you serious?|seriously?=ඇත්තටම?|ඇත්තටමද
+are you crazy?|are you insane?|are you out of your mind?|are you mad?|have you lost your mind?=ඔයාට පිස්සුද?|පිස්සුද|ඔයාට පිස්සු හැදිලද
+are you ready?|you ready?|ready?=ඔයා ලෑස්තිද?|ලෑස්තිද|ඔයා සූදානම්ද
+are you listening to me?|are you listening?=ඔයා මම කියන දේ අහනවද?
+do you think this is funny?|you think this is funny?|is this a joke?|is this some kind of joke?=ඔයා හිතන්නේ මේක විහිළුවක් කියලද?|මේක විහිළුවක්ද
+do you understand me?|do you understand?|understand?|you understand?|understood?=ඔයාට තේරෙනවද?|තේරුණාද|ඔයාට තේරුණාද|තේරෙනවද
+do you hear me?|can you hear me?=ඔයාට මාව ඇහෙනවද?|මාව ඇහෙනවද|මම කියනවා ඇහෙනවද
+do you remember me?|remember me?=ඔයාට මාව මතකද?|මාව මතකද
+do you remember?=ඔයාට මතකද?|මතකද
+do you know who I am?|don't you know who I am?=ඔයා දන්නවද මම කවුද කියලා?|මම කවුද කියලා දන්නවද
+do you know what this is?=මේ මොකක්ද කියලා ඔයා දන්නවද?
+do you believe me?=ඔයා මාව විශ්වාස කරනවද?
+do you trust me?=ඔයා මාව විශ්වාසද?|ඔයාට මාව විශ්වාසද
+do you love {m0}?=ඔයා {m2} ආදරෙයිද?|ඔයා {m2} ආදරේද
+will you marry me?=ඔයා මාව බඳිනවද?|ඔයා මාව කසාද බඳිනවද
+you don't love me|you don't love me anymore=ඔයා මට ආදරේ නැහැ
+{s7} love {m0} anymore={s2} දැන් {m2} ආදරේ නැහැ|{s2} {m2} තවදුරටත් ආදරේ නැහැ
+{s7} love {m0}={s2} {m2} ආදරේ නැහැ
+I love {m0} so much|I love {m0} very much=මම {m2} ගොඩක් ආදරෙයි|මම {m2} හුඟක් ආදරෙයි
+I love {m0} too=මමත් {m2} ආදරෙයි
+I love {m0}|I'm in love with {m0}=මම {m2} ආදරෙයි|මම {m2} ආදරේ කරනවා
+{s0} loves {m0}={s2} {m2} ආදරෙයි
+I hate {m0}=මට {m1} පේන්න බැහැ|මම {m2} වෛර කරනවා
+I miss {m0}=මට {m1} මතක් වෙනවා
+I missed you|I missed you so much=මට ඔයාව ගොඩක් මතක් වුණා
+I know {m0}=මම {m1} දන්නවා|මම {m1} අඳුරනවා
+I don't know {m0}=මම {m1} දන්නේ නැහැ|මම {m1} අඳුරන්නේ නැහැ
+I trust {m0}=මම {m1} විශ්වාස කරනවා|මට {m1} විශ්වාසයි
+I don't trust {m0}=මට {m1} විශ්වාස නැහැ|මම {m1} විශ්වාස කරන්නේ නැහැ
+I need {m0}|I want {m0}=මට {m1} ඕනේ
+I remember {m0}=මට {m1} මතකයි
+I don't remember|I can't remember|I don't remember anything=මට මතක නැහැ|මට මොනවත් මතක නැහැ
+I need your help|we need your help=මට ඔයාගේ උදව් ඕනේ|මට ඔයාගේ උදව්වක් ඕනේ
+I need to talk to you|I have to talk to you|we need to talk=මට ඔයා එක්ක කතා කරන්න ඕනේ|අපි කතා කරන්න ඕනේ
+I promise=මම පොරොන්දු වෙනවා|පොරොන්දු වෙනවා
+I promise you=මම ඔයාට පොරොන්දු වෙනවා
+I promise I will come back|I promise I'll come back=මම ආපහු එනවා කියලා පොරොන්දු වෙනවා|මම පොරොන්දු වෙනවා මම ආපහු එනවා කියලා|මම පොරොන්දු වෙනවා ආපහු එනවා කියලා
+I will be back|I'll be back|I'll be right back=මම ඉක්මනට එන්නම්|මම දැන් එන්නම්
+I swear|I swear to God=මම දිවුරනවා|දෙවියන්ට දිවුරලා කියන්නේ
+I believe you=මම ඔයාව විශ්වාස කරනවා
+I don't believe you|I don't believe it|I can't believe it|I can't believe this=මට විශ්වාස කරන්න බැහැ|මට ඒක විශ්වාස කරන්න බැහැ
+I don't care=මට ගාණක් නැහැ|මට වැඩක් නැහැ
+I don't have time|I don't have time for this=මට වෙලාවක් නැහැ|මට මේකට වෙලාවක් නැහැ
+we don't have much time|we don't have time|there is no time|there isn't much time|we're running out of time=අපිට වැඩි වෙලාවක් නැහැ|අපිට වෙලාවක් නැහැ|වැඩි වෙලාවක් නැහැ|වෙලාවක් නැහැ
+I have no idea|I got no idea=මට කිසිම අදහසක් නැහැ|මම කිසිම දෙයක් දන්නේ නැහැ
+I have an idea=මට අදහසක් තියෙනවා|මට අදහසක් ආවා
+I have no choice|I had no choice|we have no choice=මට වෙන විකල්පයක් තිබුණේ නැහැ|වෙන කරන්න දෙයක් නැහැ
+I didn't do it|I didn't do anything=මම මොනවත් කළේ නැහැ|මම ඒක කළේ නැහැ
+that's not what I meant|I didn't mean that|I didn't mean it|I didn't mean to=මම කිව්වේ ඒක නෙවෙයි|මම අදහස් කළේ ඒක නෙවෙයි
+I'm so sorry|I'm very sorry|I'm really sorry=මට ගොඩක් කණගාටුයි|මට හරිම දුකයි
+I'm scared|I'm afraid=මට බයයි|මම බයයි
+I'm not afraid of you|I'm not afraid|I'm not scared=මම බය නැහැ|මට බය නැහැ|මම ඔයාට බය නැහැ
+I'm okay|I'm all right=මට කරදරයක් නැහැ|මම හොඳින්
+I'm ready=මම ලෑස්තියි|මම සූදානම්
+I'm late|sorry I'm late=මම පරක්කු වුණා|මට පරක්කු වුණා|සොරි මම පරක්කු වුණා
+I'm leaving=මම යනවා
+I'm coming=මම එනවා
+I'm coming with you=මම ඔයා එක්ක එනවා|මමත් ඔයා එක්ක එනවා|මමත් එනවා
+I'm not going anywhere=මම කොහෙවත් යන්නේ නැහැ
+I'm not going anywhere without you=මම ඔයා නැතුව කොහෙවත් යන්නේ නැහැ|ඔයා නැතුව මම කොහෙවත් යන්නේ නැහැ
+I'm begging you|I beg you=මම ඔයාට වැඳලා කියන්නේ
+I'm just kidding|just kidding|I'm kidding=මම විහිළුවට කිව්වේ|විහිළුවක් කළේ
+I'll kill you|I will kill you|I'm going to kill you=මම ඔයාව මරනවා|මම උඹව මරනවා
+I knew it=මම දැනගෙන හිටියා|මම ඒක දැනගෙන හිටියා
+I know what I'm doing=මම කරන දේ මම දන්නවා|මම කරන්නේ මොකක්ද කියලා මම දන්නවා
+I see=එහෙමද
+I guess so|I guess=එහෙම වෙන්න ඇති
+I hope so=එහෙම වෙයි කියලා හිතනවා
+I don't think so=මම එහෙම හිතන්නේ නැහැ|මට එහෙම හිතෙන්නේ නැහැ
+I got it|got it=මට තේරුණා|හරි තේරුණා|තේරුණා
+I quit=මම අයින් වෙනවා
+I'm dead|I'm screwed=මම ඉවරයි|මම ඉවරයි තමයි
+you're right=ඔයා හරි|ඔයා කියන එක හරි|ඔයා හරි තමයි
+you were right=ඔයා කිව්ව එක හරි|ඔයා හරි
+you're wrong=ඔයා වැරදියි|ඔයාට වැරදිලා
+you're lying|you're a liar|liar=ඔයා බොරු කියනවා|බොරුකාරයා|ඔයා බොරුකාරයෙක්
+you're crazy|you're insane=ඔයාට පිස්සු|ඔයාට පිස්සු හැදිලා
+you don't understand=ඔයාට තේරෙන්නේ නැහැ
+you'll be fine|you're going to be okay|you'll be okay=ඔයාට මොකුත් වෙන්නේ නැහැ|ඔයාට හොඳ වෙයි
+you have no idea|you have no idea what you're doing=ඔයාට කිසිම අදහසක් නැහැ|ඔයා මොනවත් දන්නේ නැහැ
+you idiot|idiot|you fool|fool|stupid|you stupid=මෝඩයා|මෝඩයෝ
+you bastard|bastard|son of a bitch|you son of a bitch=කාලකණ්ණියා|පාහරයා
+you can't do this|you can't do this to me|you can't do that=ඔයාට මෙහෙම කරන්න බැහැ|ඔයාට ඒක කරන්න බැහැ
+you can do it=ඔයාට පුළුවන්|ඔයාට ඒක කරන්න පුළුවන්
+you should have called me=ඔයා මට කෝල් කරන්න තිබුණා|ඔයා මට කතා කරන්න තිබුණා|මට කතා කරන්න තිබුණා
+he's dead|she's dead=එයා මැරිලා|එයා මැරුණා
+they're dead=එයාලා මැරිලා
+he's gone|she's gone=එයා ගිහින්|එයා ගියා
+they're gone=එයාලා ගිහින්
+they're coming=එයාලා එනවා
+they're here=එයාලා ඇවිල්ලා|එයාලා ආවා
+he's here|she's here=එයා ඇවිල්ලා|එයා මෙහෙ ඉන්නවා
+he was my best friend|she was my best friend=එයා මගේ හොඳම යාළුවා වෙලා හිටියා
+he's my best friend|she's my best friend=එයා මගේ හොඳම යාළුවා
+you're my best friend=ඔයා මගේ හොඳම යාළුවා
+nobody knows=කවුරුත් දන්නේ නැහැ|කවුරුවත් දන්නේ නැහැ
+nobody knows where {s0} is|no one knows where {s0} is={s2} ඉන්නේ කොහෙද කියලා කවුරුත් දන්නේ නැහැ|{s2} කොහෙද කියලා කවුරුත් දන්නේ නැහැ
+nobody told me|no one told me=කවුරුත් මට කිව්වේ නැහැ
+come on|let's go|come on, let's go=එන්න යමු|යමු|යමං|යමු යමු|අපි යමු
+come with me=මාත් එක්ක එන්න|මා එක්ක එන්න
+come in=ඇතුළට එන්න
+come here=මෙහෙ එන්න|මෙහෙට එන්න|මෙහාට එන්න
+come back=ආපහු එන්න|ආයෙත් එන්න
+come back here=ආපහු මෙහෙට එන්න
+get out of here|get out|go away|get lost=යනවා යන්න|මෙතනින් යන්න|මෙහෙන් යන්න|පලයන් මෙහෙන්|එළියට යන්න
+get out of my house|get out of my house right now|get out of my house now=මගේ ගෙදරින් යනවා යන්න|දැන්ම මගේ ගෙදරින් යන්න|මගේ ගෙදරින් යන්න|දැන්ම මගේ ගෙදරින් එළියට යන්න
+get down=බිමට වෙන්න|බිම වැතිරෙන්න
+get up=නැගිටින්න
+get in|get in the car=වාහනේට නගින්න|කාර් එකට නගින්න|නගින්න
+get away from {m0}|stay away from {m0}|keep away from {m0}={m4} ඈත් වෙලා ඉන්න|{m4} ඈත් වෙන්න
+get off me|let go of me|don't touch me|get your hands off me=මාව අල්ලන්න එපා|මාව අතාරින්න|මගේ ඇඟේ අත තියන්න එපා
+leave me alone=මට පාඩුවේ ඉන්න දෙන්න|මගේ පාඩුවේ ඉන්න දෙන්න
+leave {m0} alone={m2} පාඩුවේ ඉන්න දෙන්න
+listen to me|listen=මම කියන දේ අහන්න|මම කියන එක අහන්න|අහන්න
+look at me=මගේ දිහා බලන්න|මං දිහා බලන්න|මම දිහා බලන්න
+look=බලන්න
+look out|watch out=බලාගෙන|පරිස්සමෙන්
+trust me=මාව විශ්වාස කරන්න|මාව විස්වාස කරන්න
+believe me=මාව විශ්වාස කරන්න
+forgive me|please forgive me=මට සමාවෙන්න
+follow me=මගේ පස්සෙන් එන්න|මාත් එක්ක එන්න
+put the gun down|put down the gun|drop the gun|drop your weapon|put your gun down|drop it=තුවක්කුව බිම තියන්න|තුවක්කුව බිමින් තියන්න|අවිය බිම දාන්න
+don't shoot=වෙඩි තියන්න එපා
+don't move|freeze|nobody move=හෙල්ලෙන්න එපා|කවුරුත් හෙල්ලෙන්න එපා
+hands up|put your hands up|hands in the air=අත් උස්සන්න|අත් දෙක උස්සන්න
+stop|stop it|stop that=නවත්තන්න|ඕක නවත්තන්න|ඒක නවත්තන්න
+stop right there=එතනම නවතින්න
+hold on|hang on|wait a second|just a second|one second|give me a second=පොඩ්ඩක් ඉන්න|තප්පරයක් ඉන්න|ටිකක් ඉන්න
+hurry|hurry up|quick|quickly=ඉක්මන් කරන්න|ඉක්මනට|ඉක්මනට කරන්න
+move|move it|get out of my way|get out of the way=අයින් වෙන්න|මගෙන් අයින් වෙන්න
+run=දුවන්න|දුවනවා
+relax|calm down|take it easy=සන්සුන් වෙන්න|කලබල වෙන්න එපා|හෙමින්
+shut up|shut your mouth=කට වහගන්න|කට වහපන්|කට වහගනින්
+go to hell|screw you|fuck you=අපායට යන්න|අපායට පලයන්
+damn it|damn|shit|dammit|fuck=මගුලයි|මගුල|යකෝ
+oh my god|my god|oh god|oh my goodness|jesus|jesus christ=දෙවියනේ|අනේ දෙවියනේ|ඔහ් දෙවියනේ
+thank god=දෙවියන්ට පින්|දෙවියන්ට ස්තූතියි
+god bless you=දෙවි පිහිටයි
+good|great|nice|excellent|perfect=නියමයි|හොඳයි|මරු
+well done|good job|nice work=හොඳ වැඩක්|නියම වැඩක්|නියමයි
+that's great|that's good|that's awesome=ඒක නියමයි|ඒක හොඳයි
+that's enough|enough=ඇති|දැන් ඇති
+that's not true|that's a lie=ඒක ඇත්ත නෙවෙයි|ඒක බොරු
+that's true=ඒක ඇත්ත
+that's impossible|impossible|it's impossible=ඒක වෙන්න බැහැ|වෙන්න බැහැ
+that's it=ඒ ටික තමයි|එච්චරයි
+that's all=එච්චරයි|ඒ ටික තමයි
+that's not fair=ඒක අසාධාරණයි|ඒක හරි නැහැ
+that's not possible=ඒක වෙන්න බැහැ
+that's my name=ඒ මගේ නම
+it doesn't matter|it doesn't matter now|never mind|forget it|it's not important=ඒකෙන් වැඩක් නැහැ|දැන් ඒකෙන් වැඩක් නැහැ|කමක් නැහැ|ඒක අමතක කරන්න
+it's okay|it's all right|that's okay|that's fine|it's fine|no worries=කමක් නැහැ|ඒකට කමක් නැහැ
+it's over|it is over now=ඔක්කොම ඉවරයි|දැන් ඉවරයි|ඒක ඉවරයි
+it's too late=දැන් පරක්කු වැඩියි|දැන් පරක්කුයි
+it's me=මේ මම|මම තමයි
+it's not over=තාම ඉවර නැහැ
+it's a trap=ඒක උගුලක්|මේක උගුලක්
+it's all my fault|it's my fault=ඒක මගේ වරද|ඔක්කොම මගේ වරද|මගේ වැරැද්ද
+it's not your fault=ඒක ඔයාගේ වරදක් නෙවෙයි
+it's dangerous|it's too dangerous=ඒක භයානකයි|ඒක අනතුරුදායකයි
+it's nothing|nothing=මොකුත් නැහැ|මොනවත් නැහැ
+this is very important|this is important|it's important=මේක ගොඩක් වැදගත්|මේක වැදගත්
+this is crazy=මේක පිස්සුවක්
+this is bad|this is not good=මේක හොඳ නැහැ
+this way=මේ පැත්තට|මේ පැත්තෙන්
+there's nothing we can do|there's nothing I can do=අපිට කරන්න දෙයක් නැහැ|මට කරන්න දෙයක් නැහැ
+everything will be fine|everything is going to be okay|everything will be okay|it's going to be okay|it will be okay|it's going to be all right=හැමදේම හරි යයි|ඔක්කොම හරි යයි|ඔක්කොම හරියයි
+after you=ඔයා ඉස්සර වෙන්න
+cheers=චියර්ස්
+let's do it|let's do this=අපි ඒක කරමු|කරමු
+let's get out of here=අපි මෙතනින් යමු|මෙතනින් යමු|මෙහෙන් යමු
+let me see=මට බලන්න දෙන්න|බලමු
+let me think=මට හිතන්න දෙන්න
+let him go|let her go=එයාව අතාරින්න|එයාට යන්න දෙන්න
+let them go=එයාලව අතාරින්න|එයාලට යන්න දෙන්න
+let me go=මාව අතාරින්න|මට යන්න දෙන්න
+not now=දැන් නෙවෙයි|දැන් බැහැ
+not yet=තාම නැහැ|තවම නැහැ
+not at all=කොහෙත්ම නැහැ
+no way=වෙන්න බැහැ|කොහෙත්ම බැහැ
+never=කවදාවත් නැහැ
+me too=මමත්|මටත්
+me neither=මමත් නැහැ
+same here=මමත් එහෙමයි
+so what?=ඉතින් මොකද?|ඉතින්
+then what?=ඊට පස්සේ?
+what else?=තව මොනවද?|වෙන මොනවද
+like what?=ඒ කිව්වේ?
+is that so?|is that right?=එහෙමද?
+is he dead?|is she dead?=එයා මැරිලද?
+is it true?|is that true?=ඒක ඇත්තද?|ඇත්තද
+is anybody there?|is anyone there?|anybody home?=කවුරුත් ඉන්නවද?|කවුරුහරි ඉන්නවද
+can I ask you something?|may I ask you something?=මට ඔයාගෙන් දෙයක් අහන්න පුළුවන්ද?|මම දෙයක් අහන්නද
+can we talk?=අපිට කතා කරන්න පුළුවන්ද?|ටිකක් කතා කරමුද
+may I come in?|can I come in?=ඇතුළට එන්න පුළුවන්ද?|මම ඇතුළට එන්නද
+we're going to be late|we are late|we'll be late=අපිට පරක්කු වෙනවා|අපි පරක්කුයි
+why are you looking at me like that?=ඔයා ඇයි මගේ දිහා එහෙම බලන්නේ?|ඔයා ඇයි මං දිහා එහෙම බලන්නේ|ඇයි මගේ දිහා එහෙම බලන්නේ
+how long have you been here?=ඔයා මෙහෙ ඉන්නේ කොච්චර වෙලාද?
+how long?=කොච්චර වෙලාද?|කොච්චර කල්ද
+there's someone here=මෙතන කවුරුහරි ඉන්නවා
+I thought you were dead=මම හිතුවේ ඔයා මැරිලා කියලා|මම හිතුවා ඔයා මැරිලා කියලා
+I don't know what to do=මට මොනවා කරන්නද කියලා තේරෙන්නේ නැහැ|මොකක් කරන්නද කියලා මම දන්නේ නැහැ
+I don't know what to say=මට මොනවා කියන්නද කියලා තේරෙන්නේ නැහැ|මොනවා කියන්නද කියලා මම දන්නේ නැහැ
+you look beautiful|you're beautiful|you're so beautiful=ඔයා හරි ලස්සනයි|ඔයා ගොඩක් ලස්සනයි
+I've never seen {m0} before=මම කලින් {m1} දැකලා නැහැ
+where did {s0} put {o0}?={s2} {o1} කොහෙද දැම්මේ?|{s2} {o1} කොහෙද තිබ්බේ
+tell me=මට කියන්න
+tell me something=මට දෙයක් කියන්න
+say something=මොනවා හරි කියන්න
+tell me what happened=මොකද වුණේ කියලා මට කියන්න
+tell me the truth=මට ඇත්ත කියන්න
+give it to me|give me that|give it back=ඒක මට දෙන්න|ඕක මට දෙන්න
+take this|here|here you go|here you are=මෙන්න|මෙන්න ගන්න|මේක ගන්න
+take it=ඒක ගන්න
+take care of yourself=පරිස්සමෙන් ඉන්න
+wake up=නැගිටින්න|ඇහැරෙන්න
+be quiet|quiet|keep quiet=සද්ද නැතුව ඉන්න|කට වහගෙන ඉන්න
+don't worry about it|don't worry|no need to worry=කරදර වෙන්න එපා|ඒක ගැන කරදර වෙන්න එපා|බය වෙන්න එපා
+don't do this|don't do it|don't do that=ඒක කරන්න එපා|මෙහෙම කරන්න එපා|ඕක කරන්න එපා
+don't leave me|please don't leave me|don't leave me alone=මාව දාලා යන්න එපා|මාව තනි කරලා යන්න එපා
+don't cry=අඬන්න එපා
+don't lie to me=මට බොරු කියන්න එපා
+don't be stupid|don't be silly=මෝඩ වෙන්න එපා|මෝඩ වැඩ කරන්න එපා
+don't tell anyone|don't tell anybody=කාටවත් කියන්න එපා
+don't say that=එහෙම කියන්න එපා
+don't you understand?=ඔයාට තේරෙන්නේ නැද්ද?
+nice to see you|good to see you=ඔයාව දැක්ක එක සතුටක්|ඔයාව දකින්න ලැබුණ එක සතුටක්
+long time no see=හුඟ කාලෙකින්|ගොඩ කාලෙකින්
+thank you, sir=ස්තූතියි සර්
+yes, sir|yes sir=ඔව් සර්|හරි සර්
+no, sir|no sir=නැහැ සර්
+sir=සර්
+madam|ma'am|miss=මැඩම්
+doctor=ඩොක්ටර්
+boss=බොස්
+brother|bro|man|dude|mate|buddy|pal|my friend|friend|homie=මචං|බං|මල්ලි|සහෝදරයා|යාළුවා
+guys|you guys|boys|everyone|everybody=යාළුවනේ|කට්ටිය|හැමෝම
+mother|mommy|mama=අම්මේ
+father|daddy|papa=තාත්තේ
+son=පුතේ|පුතා
+honey|darling|sweetheart|baby|babe|dear|my love|my dear=රත්තරං|පැටියෝ|ආදරෙයි
+kid=කොල්ලෝ
+well=හරි|ඉතින්
+so=ඉතින්|ඉතිං
+oh=ඕ
+ah=ආ
+um|uh|er|hmm|hm=හ්ම්
+wow=වාව්
+anyway=කොහොමහරි|කොහොම වුණත්
+actually=ඇත්තටම
+first=මුලින්ම
+now=දැන්
+then=එතකොට
+right?|isn't it?|aren't you?|don't you?|you know?|didn't you?|isn't he?|is not it?=නේද?
+too bad=අපරාදේ|පව්
+poor thing=පව්|අනේ පව්
+finally|at last=අන්තිමට|අන්තිමේදී
+exactly|right|that's right=හරියටම හරි|ඒක හරි|හරියට හරි
+sure=අනිවාර්යයෙන්ම|ෂුවර්
+fine=හරි|හොඳයි
+hello?=හෙලෝ?
+hello=හෙලෝ
+hey|hi=හේයි|හායි|ඒයි|අඩේ
+again?=ආයෙත්?|ආයෙත්ද
+what?=මොකක්?|මොකක්ද|මොකද
+good night=සුබ රාත්‍රියක්|ගුඩ් නයිට්
+sorry|I'm sorry=සමාවෙන්න|මට සමාවෙන්න|සොරි
+I'll never forget what you did for me|I'll never forget what you did=ඔයා මට කරපු දේ මම කවදාවත් අමතක කරන්නේ නැහැ|ඔයා මට කළ දේ මම කවදාවත් අමතක කරන්නේ නැහැ
+I've been waiting for you all night=මම රෑ එළිවෙනකම් ඔයා එනකම් බලාගෙන හිටියා|මම ඔයා එනකම් රෑ එළිවෙනකම් බලාගෙන හිටියා
+I've been waiting for you|I've been waiting for you all day=මම ඔයා එනකම් බලාගෙන හිටියා
+I've been looking for you|I've been looking for you everywhere|I was looking for you=මම ඔයාව හොයනවා|මම ඔයාව හැමතැනම හෙව්වා
+they're looking for {m0} everywhere=එයාලා හැමතැනම {m1} හොයනවා|එයාලා {m1} හැමතැනම හොයනවා
+you were right about {f0}={f1} ගැන ඔයා කිව්ව එක හරි
+you were right about him|you were right about her=එයා ගැන ඔයා කිව්ව එක හරි
+I {v0}=මම {v4}
+I think {y0}=මම හිතන්නේ {y1} කියලා
+I know {y0}={y1} කියලා මම දන්නවා|මම දන්නවා {y1} කියලා
+I {v0} {t0}=මම {t1} {v4}
+"""

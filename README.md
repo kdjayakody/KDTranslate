@@ -11,13 +11,16 @@ No server. No account. Your text never leaves your device.
 
 **Live demo:** [https://kdjayakody.github.io/KDTranslate/](https://kdjayakody.github.io/KDTranslate/)
 
-KDTranslate is an open-source project started in Sri Lanka by KD Jayakody ([@kdjayakody](https://github.com/kdjayakody)) and open to contributors worldwide. It translates between English and Sinhala as you type. The translation engine is written in [Blood](https://blood-lang.org) and compiled to a 114 KB WebAssembly module (52 KB gzipped), so the whole translation runs inside the browser tab.
+KDTranslate is an open-source project started in Sri Lanka by KD Jayakody ([@kdjayakody](https://github.com/kdjayakody)) and open to contributors worldwide. It translates between English and Sinhala as you type. The translation engine is written in [Blood](https://blood-lang.org) and compiled to a 248 KB WebAssembly module (89 KB gzipped), so the whole translation runs inside the browser tab.
 
 ## Features
 
 - Translates as you type, in both directions: English to Sinhala and Sinhala to English
 - Runs fully on the device. The text is never sent anywhere
-- 114 KB WebAssembly engine (52 KB gzipped) written in Blood
+- Two styles: **General** for written text, **Talkative** for the way people speak
+- Translates subtitle files (`.srt`, `.vtt`) and keeps the timing
+- Common everyday sentences come from a built-in grammar, in a few milliseconds
+- 248 KB WebAssembly engine (89 KB gzipped) written in Blood
 - Quick first result (greedy search), then a refined result (beam search, 4 candidates) after a short pause in typing
 - Switches direction automatically when you type in the other script
 - Swap languages, clear, and copy the translation
@@ -25,7 +28,15 @@ KDTranslate is an open-source project started in Sri Lanka by KD Jayakody ([@kdj
 - Works on phones and desktops in recent Chrome, Edge, Firefox and Safari
 - Light and dark colour schemes
 
-The models are small, so translations contain mistakes, especially in names and long sentences. Check anything important.
+The models are small, so translations contain mistakes, especially in spoken Sinhala, names and long sentences. Check anything important.
+
+## Talkative style and subtitles
+
+Talkative uses spoken words (ඔයා, not ඔබ) and handles short replies, exclamations and names in the middle of a sentence. The model files are the same. The engine leans the search towards spoken words, then replaces the written forms that are left.
+
+To translate a film, press **Subtitles** or drop the file on the page. Numbers, timing, italics, speaker names and `[sounds]` stay in place, and a sentence that runs over several subtitles is translated as one. Click a line to correct it, then download the file. A full film should take around two minutes on an Apple silicon Mac.
+
+Treat the result as a first draft. In a test on 38 film lines the engine had not been tuned on, about 20 carried the meaning well. The rest were stiff or wrong.
 
 ## How it works
 
@@ -36,10 +47,15 @@ The models are small, so translations contain mistakes, especially in names and 
 | `engine/model.blood` | The transformer: a 14-layer encoder and an 8-layer decoder |
 | `engine/search.blood` | Greedy and beam search, one token per step |
 | `engine/vocab.blood` | Unigram tokenizer (SentencePiece style) |
+| `engine/phrases.blood` | Two-way grammar for everyday sentences; Sri Lankan town names |
+| `engine/phrases_data.blood` | The sentences and words it knows. Add new ones here |
+| `engine/talk.blood` | Talkative style: spoken words, sentences cut at commas |
+| `engine/talk_data.blood` | Its word lists and film sentences. Add new ones here |
 | `engine/text.blood` | Splits sentences; keeps emoji and unknown letters as they are |
 | `engine/lib.blood` | The engine: works in small steps and remembers finished sentences |
 | `engine/wasm.blood` | The functions JavaScript calls |
 | `web/worker.js` | Downloads the models and runs the engine off the main thread |
+| `web/subtitles.js` | Reads and writes subtitle files |
 | `web/index.html` | The page |
 | `web/models/` | Model packs from [tinytranslate](https://github.com/dkaraush/tinytranslate) |
 | `scripts/smoke.mjs` | Loads the engine in Node and checks both directions translate |
@@ -61,6 +77,7 @@ Then open <http://localhost:8766>. Any static host works: upload the `web` folde
 ```sh
 ./build.sh                 # writes web/ensi.wasm; needs blood, clang and wasm-ld
 cd engine && blood test && blood check && blood lint
+node --test web/subtitles.test.mjs
 node scripts/smoke.mjs web # checks English to Sinhala and Sinhala to English in Node
 ```
 
@@ -74,12 +91,12 @@ Built with Blood 0.0.28, which is pre-alpha: newer releases may need changes. Se
 | --- | --- |
 | `ensi_new()` | engine handle (a BigInt), 0 if out of memory |
 | `ensi_feed(h, ptr, len)` | 1 file complete, 0 needs more, -2 bad file |
-| `ensi_begin(h, from, width, ptr, len)` | 0 started, -1 bad input, -3 model not loaded |
+| `ensi_begin(h, from, style, width, ptr, len)` | 0 started, -1 bad input, -3 model not loaded |
 | `ensi_step(h)` | 1 more to do, 0 done |
 | `ensi_output(h, ptr, len)` | length of the translation so far |
 | `ensi_free(h)` | releases the engine |
 
-`from` is 0 for English to Sinhala and 1 for Sinhala to English. `width` is 1 to 4. Call `__wasm_call_ctors()` once first. After a trap, throw the instance away.
+`from` is 0 for English to Sinhala and 1 for Sinhala to English. `style` is 0 for General and 1 for Talkative. `width` is 1 to 4. Call `__wasm_call_ctors()` once first. After a trap, throw the instance away.
 
 ## Add your language
 

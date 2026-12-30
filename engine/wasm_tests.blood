@@ -8,7 +8,7 @@ test "bad handles and early calls are refused" {
     assert !ensi.wasm.free(12345)
     let h = ensi.wasm.new()
     assert h != 0
-    assert ensi.wasm.begin(h, 0, 1, b"hello") == -3
+    assert ensi.wasm.begin(h, 0, 0, 1, b"hello") == -3
     assert ensi.wasm.step(h) == 0
     assert ensi.wasm.feed(h, b"TT") == 0
     assert ensi.wasm.feed(h, b"PACK99, and then something else entirely") == -2

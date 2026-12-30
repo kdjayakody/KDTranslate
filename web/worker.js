@@ -4,10 +4,14 @@
 // Owns the translation engine, so that typing never waits for it.
 //
 // in:  { type: "load", from }              fetch what this direction needs
-//      { type: "translate", id, from, text }   replaces the previous request
+//      { type: "translate", id, from, style, text }
+//      { type: "subtitles", id, from, style, units }   many texts, one by one
+//      Either of these replaces the previous request.
 // out: { type: "progress", from, loaded, total }, { type: "ready", from },
-//      { type: "output", id, text, stage, ms }, { type: "error", message }
-// `from` is 0 for English to Sinhala and 1 for Sinhala to English.
+//      { type: "output", id, text, stage, ms }, { type: "error", message },
+//      { type: "units", id, at, texts }   the translations from number `at` on
+// `from` is 0 for English to Sinhala and 1 for Sinhala to English. `style` is
+// 0 for general and 1 for talkative.
 
 const SIZES = { core: 25417297, en: 3379341, en_in: 7045355, en_out: 7479962, si: 3400159, si_in: 6970604, si_out: 7396488 };
 const NEEDS = [["core", "en", "si", "en_in", "si_out"], ["core", "en", "si", "si_in", "en_out"]];
@@ -16,6 +20,8 @@ const CACHE = "ensi-models-1";
 const SLICE_MS = 10;        // work between two looks at the mailbox
 const SHOW_PARTIAL_MS = 160; // quicker translations appear in one go
 const REFINE_AFTER_MS = 280; // typing pause before the careful pass
+const BEST = 4;              // candidates to follow in the careful pass
+const REPORT_MS = 200;       // between two batches of subtitles
 
 let engine;                  // promise of { x, h }
 let loaded = new Map();      // pack name -> promise
@@ -127,7 +133,7 @@ function load(from) {
     }));
     ready[from] = true;
     postMessage({ type: "ready", from });
-    if (job?.from === from) run(job).catch(fail);
+    if (job?.from === from) begin(job);
   })().catch(fail));
 }
 
@@ -152,43 +158,71 @@ function output({ x, h }) {
   }
 }
 
+/**
+ * Work on `text` until it is done, calling `look` between slices. Returns
+ * false when a newer job came in.
+ */
+async function work({ x, h }, j, text, width, look) {
+  const bytes = new TextEncoder().encode(text);
+  if (lend(x, bytes, (p, n) => x.ensi_begin(h, j.from, j.style, width, p, n)) < 0) return false;
+  for (;;) {
+    const slice = performance.now();
+    let more = 1;
+    while (more && performance.now() - slice < SLICE_MS) {
+      more = x.ensi_step(h);
+      if (more < 0) throw new Error("The translation engine stopped.");
+    }
+    if (!more) return true;
+    look?.();
+    await nextTask();
+    if (job !== j) return false;
+  }
+}
+
+/** Translate `j.units` one by one. */
+async function runMany(j) {
+  const e = await engine;
+  let texts = [], at = 0, sent = performance.now();
+  for (let i = 0; i < j.units.length; i++) {
+    if (job !== j || !(await work(e, j, j.units[i], BEST))) return;
+    texts.push(output(e));
+    if (i + 1 === j.units.length || performance.now() - sent > REPORT_MS) {
+      postMessage({ type: "units", id: j.id, at, texts });
+      at = i + 1;
+      texts = [];
+      sent = performance.now();
+      await nextTask();
+    }
+  }
+}
+
 /** Translate `j`, quickly first and then carefully, until a newer job comes. */
 async function run(j) {
   const e = await engine;
   if (job !== j) return;
-  const { x, h } = e;
-  const bytes = new TextEncoder().encode(j.text);
   const t0 = performance.now();
-  for (const [stage, width] of [["quick", 1], ["final", 4]]) {
+  for (const [stage, width] of [["quick", 1], ["final", BEST]]) {
     if (stage === "final") {
       await new Promise((r) => setTimeout(r, REFINE_AFTER_MS));
       if (job !== j) return;
     }
-    if (lend(x, bytes, (p, n) => x.ensi_begin(h, j.from, width, p, n)) < 0) return;
     const began = performance.now();
-    for (let more = 1; more; ) {
-      const slice = performance.now();
-      while (more && performance.now() - slice < SLICE_MS) {
-        more = x.ensi_step(h);
-        if (more < 0) throw new Error("The translation engine stopped.");
-      }
-      if (!more) break;
+    const done = await work(e, j, j.text, width, () => {
       if (stage === "quick" && performance.now() - t0 > SHOW_PARTIAL_MS) {
         postMessage({ type: "output", id: j.id, text: output(e), stage: "partial" });
       }
-      await nextTask();
-      if (job !== j) return;
-    }
+    });
+    if (!done) return;
     postMessage({ type: "output", id: j.id, text: output(e), stage, ms: performance.now() - began });
   }
 }
 
+const begin = (j) => (j.units ? runMany(j) : run(j)).catch(fail);
+
 self.onmessage = ({ data }) => {
   if (data.type === "load") load(data.from);
-  if (data.type === "translate") {
+  if (data.type === "translate" || data.type === "subtitles") {
     job = data;
-    if (ready[data.from]) {
-      run(data).catch(fail);
-    }
+    if (ready[data.from]) begin(data);
   }
 };

@@ -1,0 +1,611 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 KD Jayakody
+
+namespace ensi.phrases
+
+// Everyday sentences, translated by a small two-way grammar instead of the
+// model, which mostly knows written language. The grammar is in
+// phrases_data.blood. A sentence it does not cover whole goes to the model.
+
+/// The tables of phrases_data.blood, as bytes.
+pub struct Grammar {
+    /// The entries as they are written, by class, 'a' first.
+    classes: Vec<Vec<u8>>
+    /// The same lines in plain spelling, to compare with what people type.
+    plain: Vec<Vec<u8>>
+    words: Vec<u8>
+    spoken: Vec<u8>
+    corrections: Vec<u8>
+}
+
+pub fn Grammar.new() -> Grammar {
+    let classes: Vec<Vec<u8>> = []
+    for i in 0u8..26 {
+        classes.push(std.bytes.of_str(ensi.phrases.data.entries('a' + i)))
+    }
+    let g = Grammar {
+        classes: classes
+        plain: []
+        words: std.bytes.of_str(ensi.phrases.data.WORDS)
+        spoken: std.bytes.of_str(ensi.phrases.data.SPOKEN)
+        corrections: std.bytes.of_str(ensi.phrases.data.CORRECTIONS)
+    }
+    let plain: Vec<Vec<u8>> = []
+    for table in g.classes {
+        plain.push(g.simplify(table.view_of()))
+    }
+    g.plain = plain
+    g
+}
+
+/// A table in plain spelling, with one space between words. Slots, columns
+/// and lines stay as they are.
+priv fn Grammar.simplify(g: Grammar, table: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = std.Vec.with_capacity(table.len)
+    let from = 0u64
+    let first = true
+    let at = 0u64
+    while at < table.len {
+        let stop = table[at] == '{' || table[at] == '=' || table[at] == '|' || table[at] == '\n' || table[at] == ' '
+        if !stop {
+            at += 1
+            continue
+        }
+        first = g.push_plain(table[from..at], first, mut out)
+        if table[at] == '{' {
+            if !first {
+                out.push(' ')
+            }
+            out.push_bytes(table[at..at + 4])
+            at += 4
+            // An ending belongs to the slot.
+            from = at
+            while at < table.len && table[at] != '=' && table[at] != '|' && table[at] != '\n' && table[at] != ' ' {
+                at += 1
+            }
+            g.push_plain(table[from..at], true, mut out)
+            first = false
+            from = at
+            continue
+        }
+        if table[at] != ' ' {
+            out.push(table[at])
+            first = true
+        }
+        at += 1
+        from = at
+    }
+    out
+}
+
+/// Append the words of `text`. Returns whether the next one is still the first.
+priv fn Grammar.push_plain(g: Grammar, text: [u8], first: bool, mut out: Vec<u8>) -> bool {
+    let start = first
+    for w in g.words(text) {
+        if !start {
+            out.push(' ')
+        }
+        out.push_bytes(w.view_of())
+        start = false
+    }
+    start
+}
+
+/// One use of a grammar line: its number, and what filled its slots.
+priv struct Pick {
+    class: u8
+    line: u64
+    /// The digits, for the number slot.
+    number: Vec<u8>
+    slots: Vec<Pick>
+}
+
+/// A way to read some words: the word after them, and how they were read.
+priv struct Reading {
+    end: u64
+    slots: Vec<Pick>
+}
+
+/// Longer sentences are never in the grammar.
+const MAX_WORDS: u64 = 16
+/// Slots inside slots. Deep enough for every line, and stops a bad one.
+const MAX_DEPTH: u64 = 6
+
+// ---- words ----
+
+/// Letters that sound alike and are often mixed up, as the simpler one.
+priv fn fold(c: u32) -> u32 {
+    match c {
+        0x0DAB => 0x0DB1
+        0x0DC5 => 0x0DBD
+        0x0DC1 | 0x0DC2 => 0x0DC3
+        0x0D9B => 0x0D9A
+        0x0D9D => 0x0D9C
+        0x0DA1 => 0x0DA0
+        0x0DA8 => 0x0DA7
+        0x0DAA => 0x0DA9
+        0x0DAE => 0x0DAD
+        0x0DB0 => 0x0DAF
+        0x0DB5 => 0x0DB4
+        0x0DB7 => 0x0DB6
+        0x0DDA => 0x0DD9
+        0x0DDD => 0x0DDC
+        0x0D92 => 0x0D91
+        0x0D95 => 0x0D94
+        0x0DD3 => 0x0DD2
+        0x0DD6 => 0x0DD4
+        _ => c
+    }
+}
+
+/// Append the character `c`, whose bytes are `raw`, with `fold` applied.
+priv fn push_folded(mut out: Vec<u8>, raw: [u8], c: u32) {
+    let plain = fold(c)
+    if plain == c {
+        out.push_bytes(raw)
+        return
+    }
+    // Sinhala letters take three bytes.
+    out.push(0xE0)
+    out.push(0x80 | (plain >> 6 & 0x3F).to_u8())
+    out.push(0x80 | (plain & 0x3F).to_u8())
+}
+
+priv fn is_letter(c: u32) -> bool {
+    ((c | 0x20) >= 'a' && (c | 0x20) <= 'z') || (c >= '0' && c <= '9') || (c >= 0xC0 && c < 0x2000)
+}
+
+/// The value behind `key` in lines of `key=value`.
+priv fn lookup(table: [u8], key: [u8]) -> Option<[u8]> {
+    let rest = table
+    while rest.len > 0 {
+        let line = until(rest, '\n')
+        rest = after(rest, line.len)
+        let k = until(line, '=')
+        if std.slice.eq(k, key) {
+            return .Some(after(line, k.len))
+        }
+    }
+    .None
+}
+
+/// `text` up to the first `stop`.
+pub fn until(text: [u8], stop: u8) -> [u8] {
+    let n = 0u64
+    while n < text.len && text[n] != stop {
+        n += 1
+    }
+    text[0..n]
+}
+
+/// `text` after its first `n` bytes and the separator that follows them.
+pub fn after(text: [u8], n: u64) -> [u8] {
+    text[std.num.min(n + 1, text.len)..text.len]
+}
+
+/// Add the finished `word` in its plain spelling, which can be several words
+/// ("I'm") or none ("the").
+priv fn Grammar.push_word(g: Grammar, mut out: Vec<Vec<u8>>, move word: Vec<u8>, apostrophe: bool) {
+    let long_ada = b"\xE0\xB7\x8F\xE0\xB6\xAF"
+    if word.len() > 6 && std.slice.eq(word[word.len() - 6..word.len()], long_ada) {
+        // Spoken questions end in -ada or -aada.
+        word.truncate(word.len() - 6)
+        word.push_bytes(long_ada[3..6])
+    }
+    if apostrophe {
+        word.push('\'')
+    }
+    let plain = lookup(g.words.view_of(), word.view_of())
+    if apostrophe && plain is .None {
+        word.truncate(word.len() - 1)
+        plain = lookup(g.words.view_of(), word.view_of())
+    }
+    let .Some(rest) = plain else {
+        out.push(word)
+        return
+    }
+    while rest.len > 0 {
+        let w = until(rest, ' ')
+        rest = after(rest, w.len)
+        out.push(w.to_vec())
+    }
+}
+
+/// The words of `text` in plain spelling, without punctuation.
+priv fn Grammar.words(g: Grammar, text: [u8]) -> Vec<Vec<u8>> {
+    let out: Vec<Vec<u8>> = []
+    let word: Vec<u8> = []
+    let apostrophe = false
+    let at = 0u64
+    while at < text.len {
+        let c = ensi.utf8.at(text, at)
+        at += c.len
+        if c.code == '\'' || c.code == 0x2019 || c.code == 0x2018 {
+            apostrophe = !word.is_empty()
+        } else if is_letter(c.code) {
+            if c.code < 0x80 {
+                word.push(text[at - 1] | if c.code >= 'A' { 0x20u8 } else { 0u8 })
+            } else {
+                push_folded(mut word, text[at - c.len..at], c.code)
+            }
+        } else if c.code != 0x200C && c.code != 0x200D && !word.is_empty() {
+            g.push_word(mut out, std.mem.replace(mut word, []), apostrophe)
+            apostrophe = false
+        }
+    }
+    if !word.is_empty() {
+        g.push_word(mut out, move word, apostrophe)
+    }
+    out
+}
+
+// ---- reading ----
+
+/// Column `n` of a grammar line.
+priv fn column(line: [u8], n: u64) -> [u8] {
+    let rest = line
+    for _ in 0..n {
+        rest = after(rest, until(rest, '=').len)
+    }
+    until(rest, '=')
+}
+
+/// All readings of the words from `at` on as an entry of `class`.
+priv fn Grammar.entries(g: Grammar, class: u8, col: u64, ending: [u8], text: Vec<Vec<u8>>, at: u64, depth: u64) -> Vec<Reading> {
+    let out: Vec<Reading> = []
+    if at >= text.len() || depth == MAX_DEPTH {
+        return out
+    }
+    if class == 'n' {
+        let digits = 0u64
+        let word = text[at].view_of()
+        while digits < word.len && word[digits] >= '0' && word[digits] <= '9' {
+            digits += 1
+        }
+        let rest = word[digits..word.len]
+        if digits > 0 && std.slice.eq(rest, ending) {
+            out.push(Reading { end: at + 1, slots: [Pick { class, line: 0, number: word[0..digits].to_vec(), slots: [] }] })
+        }
+        return out
+    }
+    let table = g.plain[(class - 'a').to_u64()].view_of()
+    let from = 0u64
+    let number = 0u64
+    while from < table.len {
+        let line = until(table[from..table.len], '\n')
+        let options = column(line, col)
+        while options.len > 0 {
+            let option = until(options, '|')
+            options = after(options, option.len)
+            if !may_start(option, text[at].view_of()) {
+                continue
+            }
+            for r in g.sequence(option, ending, text, at, depth + 1) {
+                out.push(Reading { end: r.end, slots: [Pick { class, line: number, number: [], slots: r.slots.clone() }] })
+            }
+        }
+        from += line.len + 1
+        number += 1
+    }
+    out
+}
+
+/// Whether `word` can be the first word of `option`. A quick test that saves
+/// most of the work.
+priv fn may_start(option: [u8], word: [u8]) -> bool {
+    if option.len == 0 || option[0] == '{' {
+        return option.len > 0
+    }
+    // The last letter can differ, when an ending follows.
+    let n = 0u64
+    while n + 3 < option.len && n < word.len && option[n] != ' ' {
+        if option[n] != word[n] {
+            return false
+        }
+        n += 1
+    }
+    true
+}
+
+/// Whether `word` is `start` and `ending` written together.
+priv fn is_joined(word: [u8], start: [u8], ending: [u8]) -> bool {
+    let da = b"\xE0\xB6\xAF"
+    let long_a = b"\xE0\xB7\x8F"
+    let stem = start
+    if std.slice.eq(ending, da) && start.len > 3 && std.slice.eq(start[start.len - 3..start.len], long_a) {
+        // Plain spelling shortens -aada to -ada.
+        stem = start[0..start.len - 3]
+    }
+    word.len == stem.len + ending.len && std.slice.eq(word[0..stem.len], stem) && std.slice.eq(word[stem.len..word.len], ending)
+}
+
+/// All readings of the words from `at` on as `pattern` followed by `ending`.
+priv fn Grammar.sequence(g: Grammar, pattern: [u8], ending: [u8], text: Vec<Vec<u8>>, at: u64, depth: u64) -> Vec<Reading> {
+    let open: Vec<Reading> = [Reading { end: at, slots: [] }]
+    let rest = pattern
+    while rest.len > 0 && !open.is_empty() {
+        let token = until(rest, ' ')
+        rest = after(rest, token.len)
+        let last = if rest.len == 0 { ending } else { b"" }
+        let next: Vec<Reading> = []
+        if token.len > 3 && token[0] == '{' {
+            let tail = token[4..token.len].to_vec()
+            tail.push_bytes(last)
+            for r in open {
+                for more in g.entries(token[1], (token[2] - '0').to_u64(), tail.view_of(), text, r.end, depth) {
+                    let slots = r.slots.clone()
+                    slots.push(more.slots[0].clone())
+                    next.push(Reading { end: more.end, slots })
+                }
+            }
+        } else {
+            for r in open {
+                if r.end < text.len() && is_joined(text[r.end].view_of(), token, last) {
+                    next.push(Reading { end: r.end + 1, slots: r.slots.clone() })
+                }
+            }
+        }
+        open = next
+    }
+    open
+}
+
+// ---- writing ----
+
+priv fn Grammar.write(g: Grammar, p: Pick, col: u64, mut out: Vec<u8>) {
+    if p.class == 'n' {
+        out.push_bytes(p.number.view_of())
+        return
+    }
+    let table = g.classes[(p.class - 'a').to_u64()].view_of()
+    let rest = table
+    for _ in 0..p.line {
+        rest = after(rest, until(rest, '\n').len)
+    }
+    let text = until(column(until(rest, '\n'), col), '|')
+    let at = 0u64
+    while at < text.len {
+        if text[at] == '{' && at + 3 < text.len {
+            for s in p.slots {
+                if s.class == text[at + 1] {
+                    g.write(s, (text[at + 2] - '0').to_u64(), mut out)
+                }
+            }
+            at += 4
+        } else {
+            out.push(text[at])
+            at += 1
+        }
+    }
+}
+
+/// Where the closing punctuation, emoji and spaces of `text` start.
+priv fn body_end(text: [u8]) -> u64 {
+    let end = text.len
+    while end > 0 {
+        let start = ensi.utf8.before(text, end)
+        let c = ensi.utf8.at(text, start).code
+        if is_letter(c) || c == 0x200D || c == 0x200C {
+            break
+        }
+        end = start
+    }
+    end
+}
+
+/// Append the translation of one sentence. Returns whether it is known.
+priv fn Grammar.sentence(g: Grammar, text: [u8], english: bool, style: ensi.Style, mut out: Vec<u8>) -> bool {
+    let end = body_end(text)
+    let list = g.words(text[0..end])
+    if list.is_empty() || list.len() > MAX_WORDS {
+        return false
+    }
+    let from = if english { 0u64 } else { 1u64 }
+    let readings = if style == .Talkative { g.entries('c', from, b"", list, 0, 0) } else { [] }
+    if !(readings.any { r: Reading => r.end == list.len() }) {
+        readings = g.entries('x', from, b"", list, 0, 0)
+    }
+    for r in readings {
+        if r.end != list.len() {
+            continue
+        }
+        let said: Vec<u8> = []
+        g.write(r.slots[0], 1 - from, mut said)
+        // A question inside the sentence makes the whole of it one.
+        let asks = false
+        for b in said {
+            if b == '?' {
+                asks = true
+            } else {
+                out.push(b)
+            }
+        }
+        if asks {
+            out.push('?')
+        }
+        // Keep what the person ended with, but not two marks in a row.
+        let tail = text[end..text.len]
+        if asks {
+            let mark = 0u64
+            while mark < tail.len && tail[mark] == ' ' {
+                mark += 1
+            }
+            if mark < tail.len && tail[mark] == ',' {
+                // The mark belongs to the end of the sentence.
+                out.truncate(out.len() - 1)
+            }
+            if mark < tail.len && (tail[mark] == '?' || tail[mark] == '.') {
+                tail = tail[mark + 1..tail.len]
+            }
+        }
+        out.push_bytes(tail)
+        return true
+    }
+    false
+}
+
+/// Take the capital from the word at `at`, which follows a comma, unless it
+/// may be a name.
+pub fn lower(mut text: Vec<u8>, at: u64) {
+    if at >= text.len() || text[at] < 'A' || text[at] > 'Z' {
+        return
+    }
+    let words = std.bytes.of_str(ensi.talk.data.LOWER)
+    let rest = words.view_of()
+    while rest.len > 0 {
+        let word = until(rest, '\n')
+        rest = after(rest, word.len)
+        if is_at(text.view_of(), at, word) {
+            text[at] = text[at] + 0x20
+            return
+        }
+    }
+}
+
+priv fn capital(mut out: Vec<u8>, at: u64) {
+    if out[at] >= 'a' && out[at] <= 'z' {
+        out[at] = out[at] - 0x20
+    }
+}
+
+/// Translate `text` when every sentence in it is in the grammar.
+pub fn Grammar.translate(g: Grammar, text: [u8], english: bool, style: ensi.Style) -> Option<Vec<u8>> {
+    let .Some(out) = g.clause(text, english, style) else { return .None }
+    capital(mut out, 0)
+    .Some(out)
+}
+
+/// Like `translate`, for text that goes on after a comma.
+pub fn Grammar.clause(g: Grammar, text: [u8], english: bool, style: ensi.Style) -> Option<Vec<u8>> {
+    let out: Vec<u8> = []
+    if g.sentence(text, english, style, mut out) {
+        return .Some(out)
+    }
+    let from = 0u64
+    let start = 0u64
+    for i in 1..text.len {
+        let mark = text[i - 1]
+        if text[i] == ' ' && (mark == '.' || mark == '!' || mark == '?' || mark == ',') {
+            if !g.sentence(text[from..i], english, style, mut out) {
+                return .None
+            }
+            if from > 0 && text[from - 2] != ',' {
+                capital(mut out, start)
+            }
+            out.push(' ')
+            start = out.len()
+            from = i + 1
+        }
+    }
+    if from == 0 || !g.sentence(text[from..text.len], english, style, mut out) {
+        return .None
+    }
+    if text[from - 2] != ',' {
+        capital(mut out, start)
+    }
+    .Some(out)
+}
+
+// ---- help for the model ----
+
+/// Whether a word may start or end between these two bytes.
+priv fn is_edge(text: [u8], at: u64) -> bool {
+    if at == 0 || at >= text.len {
+        return true
+    }
+    let c = ensi.utf8.at(text, ensi.utf8.before(text, at)).code
+    let d = ensi.utf8.at(text, at).code
+    !(is_letter(c) && is_letter(d)) && c != 0x200D && d != 0x200D
+}
+
+/// Whether `word` is at `at` in any case.
+priv fn is_at(text: [u8], at: u64, word: [u8]) -> bool {
+    if at + word.len > text.len {
+        return false
+    }
+    for i in 0..word.len {
+        let c = text[at + i]
+        let letter = (c | 0x20) >= 'a' && (c | 0x20) <= 'z'
+        if c != word[i] && !(letter && (c ^ word[i]) == 0x20) {
+            return false
+        }
+    }
+    true
+}
+
+pub struct Town {
+    len: u64
+    name: Vec<u8>
+}
+
+/// The English place name at `at`, with its Sinhala name.
+pub fn Grammar.town(g: Grammar, text: [u8], at: u64) -> Option<Town> {
+    if !is_edge(text, at) {
+        return .None
+    }
+    let rest = g.classes['q' - 'a'].view_of()
+    while rest.len > 0 {
+        let line = until(rest, '\n')
+        rest = after(rest, line.len)
+        let word = until(line, '=')
+        if is_at(text, at, word) && is_edge(text, at + word.len) {
+            return .Some(Town { len: word.len, name: until(column(line, 3), '|').to_vec() })
+        }
+    }
+    .None
+}
+
+/// Replace whole words of `text` by the pairs in `table`.
+pub fn swap_words(text: [u8], table: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = std.Vec.with_capacity(text.len)
+    let at = 0u64
+    while at < text.len {
+        let hit = false
+        if is_edge(text, at) {
+            let rest = table
+            while rest.len > 0 {
+                let line = until(rest, '\n')
+                rest = after(rest, line.len)
+                let bad = until(line, '=')
+                if bad.len > 0 && ensi.utf8.has(text, at, bad) && is_edge(text, at + bad.len) {
+                    out.push_bytes(after(line, bad.len))
+                    at += bad.len
+                    hit = true
+                    break
+                }
+            }
+        }
+        if !hit {
+            out.push(text[at])
+            at += 1
+        }
+    }
+    out
+}
+
+/// Spoken Sinhala words the model does not know, as ones it does.
+pub fn Grammar.to_written(g: Grammar, text: [u8]) -> Vec<u8> {
+    swap_words(text, g.spoken.view_of())
+}
+
+/// Correct words the model gets wrong in `text`, its translation of `english`.
+pub fn Grammar.correct(g: Grammar, text: [u8], english: [u8]) -> Vec<u8> {
+    let table: Vec<u8> = []
+    let rest = g.corrections.view_of()
+    while rest.len > 0 {
+        let line = until(rest, '\n')
+        rest = after(rest, line.len)
+        let word = until(line, '=')
+        for at in 0..english.len {
+            if is_at(english, at, word) {
+                table.push_bytes(after(line, word.len))
+                table.push('\n')
+                break
+            }
+        }
+    }
+    if table.is_empty() {
+        return text.to_vec()
+    }
+    swap_words(text, table.view_of())
+}

@@ -1,0 +1,935 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 KD Jayakody
+
+namespace ensi.phrases.data
+
+// The grammar behind phrases.blood. One entry per line: `column=column`.
+// `|` separates spellings; the first one is written, all of them are read.
+// `{v3}` stands for column 3 of an entry of class v. Order matters: the first
+// line that fits a sentence wins. Articles are ignored when reading.
+//
+//   x  whole sentence      0 English, 1 Sinhala
+//   y  sentence without a time word, same columns
+//   s  who                 0 I, 1 I'm, 2 mama, 3 mata, 4 want, 5 need, 6 have,
+//                          7 don't, 8 am I, 9 do I
+//   f  person              0 English, 1 name, 2 to them
+//   v  verb                0 go, 1 going, 2 went, 3 stem before -nna, 4 -navaa,
+//                          5 past, 6 past before "not"
+//   p  place               0 English, 1 to it, 2 in it, 3 name, 4 from it
+//   q  town or country   same columns; also used to help the model
+//   o  thing               0 the, 1 definite, 2 indefinite, 3 a
+//   d  what "mata" feels   0 English, 1 Sinhala, 2 before "not"
+//   m  whom or what       0 English, 1 object, 2 to them, 3 with them,
+//                          4 from them, 5 they
+//   c  sentence of the talkative mode, tried before x; in talk_data.blood
+//   e  illness             0 English, 1 Sinhala
+//   j  job                 0 English, 1 Sinhala
+//   g  quality             0 English, 1 Sinhala before -yi
+//   u  subject of g        0 English, 1 Sinhala
+//   w  question word       0 English, 1 Sinhala
+//   t  time                0 English, 1 Sinhala
+//   n  a number
+
+/// The entries of a class.
+pub fn entries(class: u8) -> str {
+    match class {
+        'x' => SENTENCES
+        'y' => TIMELESS
+        's' => WHO
+        'f' => PEOPLE
+        'v' => VERBS
+        'p' => PLACES
+        'q' => TOWNS
+        'o' => THINGS
+        'd' => FEELINGS
+        'e' => ILLNESSES
+        'g' => QUALITIES
+        'j' => JOBS
+        'u' => SUBJECTS
+        'w' => QUESTIONS
+        't' => TIMES
+        'm' => OBJECTS
+        'c' => ensi.talk.data.CHAT
+        _ => ""
+    }
+}
+
+/// Plain spellings: contractions, chat spelling and Sinhala variants.
+/// Sinhala is written here with the letters folded.
+pub const WORDS: str = """
+නැගිටපන්=නැගිටින්න
+දීපන්=දෙන්න
+දාපන්=දාන්න
+වරෙං=එන්න
+පලයං=යන්න
+gimme=give me
+lemme=let me
+yeah=yes
+yep=yes
+yup=yes
+nope=no
+nah=no
+alright=okay
+මං=මම
+උඹ=ඔයා
+උඹට=ඔයාට
+උඹව=ඔයාව
+උඹෙ=ඔයාගෙ
+උඹලා=ඔයාලා
+තමුසෙ=ඔයා
+තමුසෙට=ඔයාට
+ඌ=එයා
+ඌට=එයාට
+ඌව=එයාව
+එයත්=එයාත්
+පලයන්=යන්න
+වරෙන්=එන්න
+කියපන්=කියන්න
+කරපන්=කරන්න
+බලපන්=බලන්න
+ඉඳපන්=ඉන්න
+හිටපන්=ඉන්න
+දියන්=දෙන්න
+ගනින්=ගන්න
+අහපන්=අහන්න
+දුවපන්=දුවන්න
+the=
+a=
+an=
+im=i am
+youre=you are
+theyre=they are
+were'=we are
+hes=he is
+shes=she is
+its=it is
+whats=what is
+wheres=where is
+whos=who is
+hows=how is
+thats=that is
+theres=there is
+ive=i have
+ill'=i will
+youll=you will
+hell'=he will
+shell'=she will
+well'=we will
+theyll=they will
+dont=do not
+doesnt=does not
+didnt=did not
+isnt=is not
+arent=are not
+wasnt=was not
+cant=can not
+cannot=can not
+couldnt=could not
+wont=will not
+wanna=want to
+gonna=going to
+id'=i would
+havent=have not
+hasnt=has not
+gotta=have to
+u=you
+r=are
+ur=your
+pls=please
+plz=please
+thx=thanks
+mum=mother
+mom=mother
+dad=father
+ok=okay
+ඔබ=ඔයා
+ඔබට=ඔයාට
+ඔබෙ=ඔයාගෙ
+ඔබගෙ=ඔයාගෙ
+ඔබව=ඔයාව
+නැහැ=නෑ
+නැ=නෑ
+නැත=නෑ
+බැහැ=බෑ
+බැ=බෑ
+ඔන=ඔනෙ
+ඔනි=ඔනෙ
+ඔනැ=ඔනෙ
+ඔනෑ=ඔනෙ
+තියනවා=තියෙනවා
+තියනව=තියෙනවා
+තියෙනව=තියෙනවා
+සිටිනවා=ඉන්නවා
+ඉන්නව=ඉන්නවා
+මොනාද=මොනවද
+මොකද්ද=මොකක්ද
+කරුනාකරලා=කරුනාකර
+පොඩ්ඩක්=ටිකක්
+ඉස්තූතියි=ස්තුතියි
+කවද්ද=කවදද
+"""
+
+const SENTENCES: str = """
+hello|hi|hey=ආයුබෝවන්|හෙලෝ|හායි
+good morning=සුබ උදෑසනක්|සුබ උදෑසනක් වේවා
+good afternoon=සුබ දහවලක්
+good evening=සුබ සන්ධ්‍යාවක්
+good night=සුබ රාත්‍රියක්|සුබ රාත්‍රියක් වේවා
+have a nice day|have a good day=සුබ දවසක්|සුබ දවසක් වේවා
+happy birthday=සුබ උපන්දිනයක්|සුබ උපන්දිනයක් වේවා|උපන්දිනයට සුබ පැතුම්
+happy new year=සුබ අලුත් අවුරුද්දක්|සුබ අලුත් අවුරුද්දක් වේවා|සුබ නව වසරක්|සුබ නව වසරක් වේවා
+congratulations=සුබ පැතුම්
+good luck=සුබ පැතුම්, ජය වේවා
+how are you?|how are you doing?=ඔයාට කොහොමද?|කොහොමද|කොහොමද ඔයාට|ඔයා කොහොමද
+how are you, buddy?|how are you friend?|how are you bro?=මචං කොහොමද?|කොහොමද මචං|යාළුවා කොහොමද
+I'm fine|I'm good|I'm doing well=මම හොඳින් ඉන්නවා|මම හොඳින්|හොඳින් ඉන්නවා|මම සනීපෙන් ඉන්නවා
+not bad=වරදක් නැහැ
+thank you|thanks=ස්තූතියි|ස්තුතියි
+thank you very much|thank you so much|many thanks|thanks a lot=බොහොම ස්තූතියි|ගොඩක් ස්තූතියි
+you're welcome=සුළු දෙයක්|ඒක සුළු දෙයක්
+sorry|I'm sorry=මට සමාවෙන්න|සමාවෙන්න|සමාවන්න
+excuse me=සමාවෙන්න
+no problem=ප්‍රශ්නයක් නැහැ|ගැටලුවක් නැහැ|අවුලක් නැහැ
+yes=ඔව්
+no=නැහැ
+okay|alright=හරි
+don't=එපා
+maybe=සමහරවිට|වෙන්න පුළුවන්
+of course=අනිවාර්යයෙන්ම|ඇත්තෙන්ම
+really?=ඇත්තද?
+please=කරුණාකර
+help|help me=මට උදව් කරන්න|උදව් කරන්න
+please help me=කරුණාකර මට උදව් කරන්න
+welcome=සාදරයෙන් පිළිගන්නවා
+goodbye|bye=ගිහින් එන්නම්|බායි
+see you later=පස්සේ හම්බවෙමු|පසුව හමුවෙමු
+see you tomorrow=හෙට හම්බවෙමු|හෙට හමුවෙමු
+take care=පරිස්සමෙන් ඉන්න
+be careful=පරිස්සම් වෙන්න|පරිස්සමෙන්
+go safely|drive safely|travel safely=පරිස්සමෙන් යන්න
+don't worry=කරදර වෙන්න එපා|හිතන්න එපා
+don't be afraid=බය වෙන්න එපා
+hurry up|come quickly=ඉක්මන් කරන්න|ඉක්මනට එන්න
+wait a minute|wait a moment|wait|just a moment|one minute|please wait=පොඩ්ඩක් ඉන්න|ටිකක් ඉන්න|විනාඩියක් ඉන්න|මොහොතක් ඉන්න
+please wait a minute|please wait a moment=කරුණාකර පොඩ්ඩක් ඉන්න|කරුණාකර විනාඩියක් ඉන්න|කරුණාකර මොහොතක් ඉන්න
+wait for me=මම එනකම් ඉන්න
+shut up|be quiet=කට වහගන්න|නිශ්ශබ්ද වෙන්න
+come here=මෙහෙ එන්න|මෙහාට එන්න
+stop here=මෙතන නවත්තන්න
+turn left=වමට හරවන්න
+turn right=දකුණට හරවන්න
+go straight=කෙළින් යන්න|කෙළින්ම යන්න
+please speak slowly|speak slowly=හෙමින් කතා කරන්න|කරුණාකර හෙමින් කතා කරන්න
+I love you=මම ඔයාට ආදරෙයි|මට ඔයාට ආදරෙයි
+I miss you=මට ඔයාව මතක් වෙනවා|මට ඔයාව මිස් වෙනවා|ඔයා නැතුව පාළුයි
+I don't understand=මට තේරෙන්නේ නැහැ
+I understand=මට තේරෙනවා|මට තේරුණා
+I don't know=මම දන්නේ නැහැ|දන්නේ නැහැ
+I know=මම දන්නවා
+I forgot=මට අමතක වුණා
+I think so=මම එහෙම හිතනවා|මම හිතන්නේ එහෙමයි
+what is your name?=ඔයාගේ නම මොකක්ද?|නම මොකක්ද|ඔයාගේ නම කුමක්ද
+my name is {f0}|I'm {f0}=මගේ නම {f1}|මම {f1}
+this is {f0}=මේ {f1}
+where are you from?=ඔයා කොහෙන්ද?|ඔයා කොහේ ඉඳන්ද
+I'm from {p0}=මම {p4}|මම {p2} කෙනෙක්
+where do you live?=ඔයා කොහෙද ජීවත් වෙන්නේ?|ඔයා පදිංචි කොහෙද|ඔයා ඉන්නේ කොහෙද
+where are you?=ඔයා කොහෙද ඉන්නේ?|ඔයා කොහෙද|කොහෙද ඉන්නේ
+how old are you?=ඔයාගේ වයස කීයද?|ඔයාට වයස කීයද
+I'm {n0} years old|I'm {n0}=මට වයස අවුරුදු {n0}යි|මගේ වයස අවුරුදු {n0}යි|මට අවුරුදු {n0}යි
+are you married?=ඔයා බැඳලද?|ඔයා විවාහකද|ඔයා කසාද බැඳලද
+I'm married=මම බැඳලා|මම විවාහකයි|මම කසාද බැඳලා
+do you have children?|do you have kids?=ඔයාට ළමයි ඉන්නවද?|ඔයාට දරුවෝ ඉන්නවද
+I have two children|I have two kids=මට ළමයි දෙන්නෙක් ඉන්නවා
+who are you?=ඔයා කවුද?
+who is this?|who is that?=මේ කවුද?|අර කවුද
+what is this?=මේ මොකක්ද?|මේක මොකක්ද
+what is that?=ඒ මොකක්ද?|ඒක මොකක්ද|අර මොකක්ද
+what happened?=මොකද වුණේ?|මොකක්ද වුණේ
+why?=ඇයි?
+when?=කවදාද?
+where?=කොහෙද?
+what?=මොකක්ද?
+what time is it?|what is the time?|what time is it now?=දැන් වෙලාව කීයද?|වෙලාව කීයද
+how much is this?|how much is it?|how much?|how much does this cost?|how much does it cost?|what is the price?=මේක කීයද?|කීයද|මේක කීයක් වෙනවද|මේකේ ගාන කීයද|මේකේ මිල කීයද
+the price is too high=ගාන වැඩියි|මිල වැඩියි
+can you give me a discount?|can you reduce the price?=අඩු කරලා දෙන්න පුළුවන්ද?|ගාන අඩු කරන්න පුළුවන්ද
+please give me the bill|the bill please|can I have the bill?=කරුණාකර බිල දෙන්න|බිල දෙන්න
+can you help me?|could you help me?=මට උදව් කරන්න පුළුවන්ද?|ඔයාට මට උදව් කරන්න පුළුවන්ද
+is it far from here?=මෙතන ඉඳන් දුරද?|මෙහෙ ඉඳන් දුරද
+I'm lost=මම අතරමං වෙලා|මට පාර වැරදිලා
+it is raining|it is raining now=වහිනවා|වැස්ස වහිනවා|දැන් වහිනවා
+it is raining today=අද වහිනවා
+will it rain tomorrow?=හෙට වහියිද?
+it is cold today|today is cold=අද සීතලයි
+it is hot today|today is hot=අද රස්නෙයි
+it is cold=සීතලයි
+it is hot=රස්නෙයි
+nice to meet you=ඔයාව හම්බවීම සතුටක්|හම්බවීම සතුටක්
+thank you for your help|thanks for your help|thank you for helping me=උදව්වට ස්තූතියි|ඔයාගේ උදව්වට ස්තූතියි
+is everything okay?|is everything alright?=ඔක්කොම හරිද?
+it is very hot today|today is very hot=අද හරි රස්නෙයි|අද ගොඩක් රස්නෙයි
+my phone is not working=මගේ ෆෝන් එක වැඩ කරන්නේ නැහැ
+the battery is dead=බැටරිය බැහැලා|බැටරි බැහැලා
+it is not my fault=ඒක මගේ වරදක් නෙවෙයි|ඒක මගේ වැරැද්දක් නෙවෙයි
+that is right|that is correct=ඒක හරි
+is that right?=ඒක හරිද?
+that is a good idea=ඒක හොඳ අදහසක්
+did you sleep well?=හොඳට නිදාගත්තද?|ඔයා හොඳට නිදාගත්තද
+have you eaten?=කෑම කෑවද?|ඔයා කෑම කෑවද
+did you eat lunch?|have you had lunch?=දවල්ට කෑවද?|දවල් කෑම කෑවද
+do you speak English?|can you speak English?=ඔයාට ඉංග්‍රීසි පුළුවන්ද?|ඔයා ඉංග්‍රීසි කතා කරනවද
+do you speak Sinhala?|can you speak Sinhala?=ඔයාට සිංහල පුළුවන්ද?|ඔයා සිංහල කතා කරනවද
+did {o0} come?={o1} ආවාද?
+how do I get to {p0}?|how can I get to {p0}?|how can I go to {p0}?|how do I go to {p0}?={p1} යන්නේ කොහොමද?|මම {p1} යන්නේ කොහොමද|{p1} කොහොමද යන්නේ
+what is your phone number?|what is your number?=ඔයාගේ ෆෝන් නම්බර් එක මොකක්ද?|ඔයාගේ නම්බර් එක මොකක්ද
+I can't hear you=මට ඔයාව ඇහෙන්නේ නැහැ|මට ඇහෙන්නේ නැහැ
+let's talk later=පස්සේ කතා කරමු|අපි පස්සේ කතා කරමු
+let's talk {t0}={t1} කතා කරමු
+is it raining?=වහිනවද?
+the rain stopped|the rain has stopped=වැස්ස නැවතුණා|වැස්ස නැවතිලා
+is this seat free?|is this seat taken?=මේ සීට් එකේ කවුරුහරි ඉන්නවද?|මෙතන කවුරුහරි ඉන්නවද
+whose is this?=මේක කාගෙද?
+who came?=කවුද ආවේ?
+let's go together=එකට යමු|අපි එකට යමු
+do you like it?=ඔයා කැමතිද?
+can you?=ඔයාට පුළුවන්ද?|පුළුවන්ද?
+let me go=මට යන්න දෙන්න
+I don't feel well|I'm not feeling well=මට සනීප නැහැ
+do you know him?|do you know her?=ඔයා එයාව දන්නවද?|ඔයා එයාව අඳුරනවද
+do you like {o0}?=ඔයා {o1}ට කැමතිද?
+when is the next bus?=ඊළඟ බස් එක කීයටද?
+how is {f0}?={f2} කොහොමද?
+my head hurts=මගේ ඔළුව රිදෙනවා
+my stomach hurts=මගේ බඩ රිදෙනවා
+my tooth hurts=මගේ දත රිදෙනවා|දත රිදෙනවා
+when does {o0} leave?|what time does {o0} leave?={o1} කීයටද යන්නේ?|{o1} කවදාද යන්නේ?
+when does {o0} come?|what time does {o0} come?={o1} කීයටද එන්නේ?|{o1} කවදාද එන්නේ?|කීයටද {o1} එන්නේ?
+I'm on my way=මම එන ගමන්
+{s1} {v1} {t0}={s2} {t1} {v4}|{t1} {s2} {v4}
+{s0} {v2} {t0}={s2} {t1} {v5}|{t1} {s2} {v5}
+{s0} didn't {v0} {t0}={s2} {t1} {v6} නැහැ|{t1} {s2} {v6} නැහැ
+I will {v0} {t0}|I'll {v0} {t0}=මම {t1} {v3}න්නම්|{t1} මම {v3}න්නම්
+{s0} will {v0} {t0}={s2} {t1} {v4}
+{s4} to {v0} {t0}={s3} {t1} {v3}න්න ඕනේ|{t1} {s3} {v3}න්න ඕනේ
+can {s0} {v0} {t0}?|could {s0} {v0} {t0}?={s3} {t1} {v3}න්න පුළුවන්ද?|{t1} {s3} {v3}න්න පුළුවන්ද?
+can you {v0} {t0}?=ඔයාට {t1} {v3}න්න පුළුවන්ද?|{t1} {v3}න්න පුළුවන්ද?
+{s0} can't {v0} {t0}={s3} {t1} {v3}න්න බැහැ|{t1} {s3} {v3}න්න බැහැ
+{s0} can {v0} {t0}={s3} {t1} {v3}න්න පුළුවන්|{t1} {s3} {v3}න්න පුළුවන්
+{s1} not {v1} {t0}={s2} {t1} {v3}න්නේ නැහැ|{t1} {s2} {v3}න්නේ නැහැ
+{y0} {t0}|{t0} {y0}={t1} {y1}
+{y0}={y1}
+"""
+
+const TIMELESS: str = """
+why didn't {s0} {v0}?={s2} ඇයි {v6} නැත්තේ?|ඇයි {s2} {v6} නැත්තේ?
+why don't {s0} {v0}?={s2} ඇයි {v3}න්නේ නැත්තේ?|ඇයි {s2} {v3}න්නේ නැත්තේ?
+why did {s0} {v0}?={s2} ඇයි {v6}?|ඇයි {s2} {v6}?
+why {s8} {v1}?={s2} ඇයි {v3}න්නේ?|ඇයි {s2} {v3}න්නේ?
+who {v2}?=කවුද {v6}?|{v6} කවුද?
+who is {v1}?=කවුද {v3}න්නේ?|{v3}න්නේ කවුද?
+I told {m0} not to {v0}=මම {m2} {v3}න්න එපා කිව්වා|මම {m2} කිව්වා {v3}න්න එපා කියලා|මම {m2} {v3}න්න එපා කියලා කිව්වා
+I told {m0} to {v0}=මම {m2} {v3}න්න කිව්වා|මම {m2} කිව්වා {v3}න්න කියලා|මම {m2} {v3}න්න කියලා කිව්වා
+I want you to {v0}|I need you to {v0}=මට ඕනේ ඔයා {v3}න්න
+do you want me to {v0}?=මම {v3}න්න ඕනේද?
+{s1} not going to {v0}={s2} {v3}න්නේ නැහැ
+{s8} going to {v0}?={s2} {v3}න්න යනවද?|{s2} {v3}න්නද යන්නේ?
+{s0} should have {v2}={s2} {v3}න්න තිබුණා|{s3} {v3}න්න තිබුණා
+{s1} trying to {v0}={s2} {v3}න්න හදනවා|{s2} {v3}න්න උත්සාහ කරනවා
+{s0} tried to {v0}={s2} {v3}න්න හැදුවා|{s2} {v3}න්න උත්සාහ කළා
+{s0} never {v2}={s2} කවදාවත් {v6} නැහැ
+I will never {v0}|I'll never {v0}=මම කවදාවත් {v3}න්නේ නැහැ
+never {v0}=කවදාවත් {v3}න්න එපා
+let me {v0}=මට {v3}න්න දෙන්න
+let {m0} {v0}={m2} {v3}න්න දෙන්න
+I came here to {v0}|I'm here to {v0}=මම ආවේ {v3}න්න
+nobody {v2}|no one {v2}=කවුරුත් {v6} නැහැ
+nobody is {v1}|no one is {v1}=කවුරුත් {v3}න්නේ නැහැ
+{s0} have not {v2}={s2} {v6} නැහැ
+don't ever {v0}=කවදාවත් {v3}න්න එපා
+{s0} almost {v2}={s2} {v3}න්න ගියා
+stop {v1}={v3}න්න එපා
+{s1} not well={s3} සනීප නැහැ
+I'm very {d0}=මට හරි {d1}|හරි {d1}|මට ගොඩක් {d1}
+I'm {d0}=මට {d1}|{d1}
+{s1} {d0}={s3} {d1}
+I have a {e0}|I have {e0}=මට {e1}|{e1}
+{s6} a {e0}|{s6} {e0}={s3} {e1}
+{s1} very {d0}={s3} හරි {d1}|{s3} ගොඩක් {d1}
+{s1} not {d0}={s3} {d2} නැහැ
+are you {d0}?=ඔයාට {d2}ද?
+{s7} have {o3}|{s7} have any {o3}={s3} {o1} නැහැ|{s2} ළඟ {o1} නැහැ
+I don't have {o3}=මගේ ළඟ {o1} නැහැ|මා ළඟ {o1} නැහැ
+{s7} want to {v0}|{s7} need to {v0}={s3} {v3}න්න ඕනේ නැහැ|{s3} {v3}න්න අවශ්‍ය නැහැ
+{s7} want {o3}|{s7} need {o3}={s3} {o1} ඕනේ නැහැ
+{s4} to {v0}|{s5} to {v0}|{s0} must {v0}|{s0} should {v0}|{s0} would like to {v0}={s3} {v3}න්න ඕනේ|{s3} {v3}න්න අවශ්‍යයි|{s3} {v3}න්න ඕනෙයි
+{s6} to {v0}={s3} {v3}න්න වෙනවා|{s3} {v3}න්න තියෙනවා
+{s4} {o3}|{s5} {o3}|{s0} would like {o3}={s3} {o2} ඕනේ|{s3} {o2} අවශ්‍යයි
+{s6} {o3}={s3} {o2} තියෙනවා|{s2} ළඟ {o2} තියෙනවා
+do you have {o3}?=ඔයා ළඟ {o2} තියෙනවද?|ඔයාට {o2} තියෙනවද
+is there {o3} here?=මෙතන {o2} තියෙනවද?|මෙහෙ {o2} තියෙනවද
+can I have {o3}?=මට {o2} දෙන්න පුළුවන්ද?
+please give me {o3}|give me {o3} please=කරුණාකර මට {o2} දෙන්න
+give me {o3}=මට {o2} දෙන්න|{o2} දෙන්න
+give me {o0}={o1} දෙන්න
+can {s0} {v0}?|may {s0} {v0}?|could {s0} {v0}?={s3} {v3}න්න පුළුවන්ද?
+{s0} can't {v0}={s3} {v3}න්න බැහැ
+{s0} can {v0}={s3} {v3}න්න පුළුවන්
+{s9} need to {v0}?|{s9} want to {v0}?|{s9} have to {v0}?={s3} {v3}න්න ඕනේද?
+I don't want it|I don't want=මට එපා|මට ඒක එපා
+I can't=මට බැහැ
+I can=මට පුළුවන්
+don't {v0}={v3}න්න එපා
+please don't {v0}=කරුණාකර {v3}න්න එපා
+let's {v0}|we should {v0}={v3}මු|අපි {v3}මු
+{w0} {s8} {v1}?={s2} {w1} {v3}න්නේ?|{w1} {s2} {v3}න්නේ?|{s2} {v3}න්නේ {w1}?
+{w0} are you {v1}?={w1} {v3}න්නේ?
+{w0} {s9} want to {v0}?={s3} {w1} {v3}න්න ඕනේ?|{w1} {s3} {v3}න්න ඕනේ?
+{w0} {s9} {v0}?={s2} {w1} {v3}න්නේ?
+{w0} did {s0} {v0}?={s2} {w1} {v6}?|{w1} {s2} {v6}?
+what are you doing?|what do you do?=ඔයා මොනවද කරන්නේ?|මොකද කරන්නේ|මොනවද කරන්නේ|ඔයා මොකද කරන්නේ|ඔයා මොනවා කරනවද
+what do you want?=ඔයාට මොනවද ඕනේ?|ඔයාට මොකක්ද ඕනේ
+where can {s0} buy {o3}?={s3} {o2} ගන්න පුළුවන් කොහෙන්ද?|{s3} කොහෙන්ද {o2} ගන්න පුළුවන්
+{s1} going to {v0}={s2} {v3}න්න යනවා
+I live in {q0}|I'm living in {q0}=මම {q2} ජීවත් වෙනවා|මම ජීවත් වෙන්නේ {q2}
+I work at {p0}|I work in {p0}=මම {p2} වැඩ කරනවා|මම වැඩ කරන්නේ {p2}
+{s1} {v1}={s2} {v4}
+{s1} not {v1}={s2} {v3}න්නේ නැහැ
+{s0} {v2}={s2} {v5}
+{s0} didn't {v0}={s2} {v6} නැහැ
+I will {v0}|I'll {v0}=මම {v3}න්නම්
+{s0} will {v0}={s2} {v4}
+{s7} {v0}={s2} {v3}න්නේ නැහැ
+{s8} {v1}?|{s9} {v0}?={s2} {v4}ද?
+did {s0} {v0}?={s2} {v5}ද?
+where is {o0}?|where is {o0} located?={o1} කොහෙද?|{o1} කොහෙද තියෙන්නේ|{o1} තියෙන්නේ කොහෙද|කොහෙද {o1}
+where is {f0}?={f1} කොහෙද?|{f1} කොහෙද ඉන්නේ
+{s1} in {q0}={s2} {q2} ඉන්නවා|{s2} ඉන්නේ {q2}
+{s1} at {p0}|{s1} in {p0}={s2} {p2} ඉන්නවා|{s2} ඉන්නේ {p2}
+{s8} at home?={s2} ගෙදරද?|{s2} ගෙදර ඉන්නවාද?
+{s1} at home={s2} ගෙදර ඉන්නවා|{s2} ගෙදර
+{s1} at work={s2} වැඩ කරන තැන ඉන්නවා|{s2} වැඩේ ඉන්නවා|{s2} වැඩ
+{s1} a {j0}|{s1} {j0}={s2} {j1}
+he is my friend=එයා මගේ යාළුවා|එයා මගේ මිතුරා
+I lost {o0}|I have lost {o0}={o1} නැති වුණා|මගෙන් {o1} නැති වුණා
+I forgot {o0}=මට {o1} අමතක වුණා
+I like {o0}=මම {o1}ට කැමතියි
+I don't like it|I don't like that=මම ඒකට කැමති නැහැ
+I like it|I like that=මම ඒකට කැමතියි
+I like this=මම මේකට කැමතියි
+I don't like this=මම මේකට කැමති නැහැ
+I want this=මට මේක ඕනේ
+I want to buy this=මට මේක ගන්න ඕනේ
+{u0} is very {g0}|{u0} is so {g0}={u1} හරිම {g1}යි|{u1} හරි {g1}යි|{u1} ගොඩක් {g1}යි|{u1} ඉතා {g1}යි
+{u0} is too {g0}={u1} {g1} වැඩියි
+{u0} is not {g0}={u1} {g1} නැහැ
+{u0} is {g0}={u1} {g1}යි
+is {u0} {g0}?={u1} {g1}ද?
+{s1} very {g0}|{s1} so {g0}={s2} හරිම {g1}යි|{s2} ගොඩක් {g1}යි
+{s8} {g0}?={s2} {g1}ද?
+{s1} {g0}={s2} {g1}යි
+please {v0}|{v0} please=කරුණාකර {v3}න්න
+{s0} would {v0}={s2} {v4}
+{s0} have {v2}={s2} {v5}
+{s0} have to {v0}|{s0} got to {v0}={s3} {v3}න්න වෙනවා
+{s0} won't {v0}={s2} {v3}න්නේ නැහැ
+I won't {v0}=මම {v3}න්නේ නැහැ
+have you {v2}?=ඔයා {v5}ද?
+{v0}={v3}න්න
+"""
+
+const WHO: str = """
+I=I'm=මම=මට=I want=I need=I have=I don't=am I=do I
+you=you're=ඔයා=ඔයාට=you want=you need=you have=you don't=are you=do you
+he=he's=එයා|ඔහු=එයාට|ඔහුට=he wants=he needs=he has=he doesn't=is he=does he
+she=she's=එයා|ඇය|ඈ=එයාට|ඇයට=she wants=she needs=she has=she doesn't=is she=does she
+we=we're=අපි=අපිට|අපට=we want=we need=we have=we don't=are we=do we
+they=they're=එයාලා|ඔවුන්|ඔවුහු=එයාලට|ඔවුන්ට=they want=they need=they have=they don't=are they=do they
+{f0}={f0} is={f1}={f2}={f0} wants={f0} needs={f0} has={f0} doesn't=is {f0}=does {f0}
+"""
+
+const PEOPLE: str = """
+my mother=මගේ අම්මා|අම්මා|මගේ මව=මගේ අම්මාට|අම්මාට|අම්මට|මගේ අම්මට
+my father=මගේ තාත්තා|තාත්තා|මගේ පියා=මගේ තාත්තාට|තාත්තාට|තාත්තට|මගේ තාත්තට
+my older brother|my elder brother=මගේ අයියා|අයියා=මගේ අයියාට|අයියාට|අයියට|මගේ අයියට
+my younger brother=මගේ මල්ලි|මල්ලි=මගේ මල්ලිට|මල්ලිට
+my older sister|my elder sister=මගේ අක්කා|අක්කා=මගේ අක්කාට|අක්කාට|අක්කට|මගේ අක්කට
+my younger sister=මගේ නංගි|නංගි=මගේ නංගිට|නංගිට
+my brother=මගේ සහෝදරයා=මගේ සහෝදරයාට
+my sister=මගේ සහෝදරිය=මගේ සහෝදරියට
+my son=මගේ පුතා|පුතා=මගේ පුතාට|පුතාට|මගේ පුතාට
+my daughter=මගේ දුව|දුව=මගේ දුවට|දුවට
+my husband=මගේ මහත්තයා|මගේ ස්වාමිපුරුෂයා=මගේ මහත්තයාට
+my wife=මගේ නෝනා|මගේ බිරිඳ=මගේ නෝනාට|මගේ බිරිඳට
+my friend=මගේ යාළුවා|මගේ මිතුරා=මගේ යාළුවාට|මගේ මිතුරාට
+your mother=ඔයාගේ අම්මා=ඔයාගේ අම්මාට|ඔයාගේ අම්මට
+your father=ඔයාගේ තාත්තා=ඔයාගේ තාත්තාට|ඔයාගේ තාත්තට
+the child=ළමයා=ළමයාට
+the baby=බබා=බබාට
+Kamal=කමල්=කමල්ට
+Nimal=නිමල්=නිමල්ට
+Sunil=සුනිල්=සුනිල්ට
+Amal=අමල්=අමල්ට
+Saman=සමන්=සමන්ට
+Ruwan=රුවන්=රුවන්ට
+Kasun=කසුන්=කසුන්ට
+Nuwan=නුවන්=නුවන්ට
+Chamara=චාමර=චාමරට
+Dilshan=දිල්ශාන්=දිල්ශාන්ට
+Lahiru=ලහිරු=ලහිරුට
+Tharindu=තරිඳු=තරිඳුට
+Sanduni=සඳුනි=සඳුනිට
+Nadeesha=නදීෂා=නදීෂාට
+Dilani=දිලානි=දිලානිට
+Kumari=කුමාරි=කුමාරිට
+Chathura=චතුර=චතුරට
+Isuru=ඉසුරු=ඉසුරුට
+Perera=පෙරේරා=පෙරේරාට
+Silva=සිල්වා=සිල්වාට
+Fernando=ප්‍රනාන්දු=ප්‍රනාන්දුට
+Jayakody=ජයකොඩි=ජයකොඩිට
+"""
+
+const OBJECTS: str = """
+me=මාව=මට=මාත් එක්ක|මා එක්ක=මගෙන්=මං|මම|මගේ
+you=ඔයාව=ඔයාට=ඔයා එක්ක|ඔයත් එක්ක=ඔයාගෙන්=ඔයා
+him|her=එයාව|ඔහුව|ඇයව=එයාට|ඔහුට|ඇයට=එයා එක්ක|එයත් එක්ක=එයාගෙන්=එයා
+us=අපිව|අපව=අපිට|අපට=අපිත් එක්ක|අපි එක්ක=අපෙන්|අපිගෙන්=අපි
+them=එයාලව|එයාලාව|ඔවුන්ව=එයාලට|ඔවුන්ට=එයාලා එක්ක|එයාලත් එක්ක=එයාලගෙන්|එයාලාගෙන්=එයාලා
+it|that=ඒක|ඕක=ඒකට|ඕකට=ඒක එක්ක|ඒකත් එක්ක=ඒකෙන්=ඒක
+this=මේක=මේකට=මේක එක්ක|මේකත් එක්ක=මේකෙන්=මේක
+everyone|everybody|them all|all of them=හැමෝම|ඔක්කොම|හැමෝවම=හැමෝටම|ඔක්කොටම=හැමෝම එක්ක=හැමෝගෙන්ම=හැමෝම
+us all|all of us=අපි ඔක්කොම|අපිව ඔක්කොම|අපි හැමෝම=අපි හැමෝටම=අපි හැමෝම එක්ක=අපි හැමෝගෙන්ම=අපි හැමෝම
+anyone|anybody=කාවවත්|කාවත්=කාටවත්|කාටත්=කාත් එක්කවත්=කාගෙන්වත්=කවුරුවත්
+{f0}={f1}ව={f2}={f1} එක්ක={f1}ගෙන්={f1}
+"""
+
+const VERBS: str = """
+talk about it|talk about that=talking about it|talking about that=talked about it=ඒ ගැන කතා කර|ඒක ගැන කතා කර=ඒ ගැන කතා කරනවා=ඒ ගැන කතා කළා=ඒ ගැන කතා කළේ
+talk about this=talking about this=talked about this=මේ ගැන කතා කර|මේක ගැන කතා කර=මේ ගැන කතා කරනවා=මේ ගැන කතා කළා=මේ ගැන කතා කළේ
+think about it=thinking about it=thought about it=ඒ ගැන හිත=ඒ ගැන හිතනවා=ඒ ගැන හිතුවා=ඒ ගැන හිතුවේ
+be late=being late=was late=පරක්කු වෙ=පරක්කු වෙනවා=පරක්කු වුණා=පරක්කු වුණේ
+be careful=being careful=was careful=පරිස්සම් වෙ=පරිස්සම් වෙනවා=පරිස්සම් වුණා=පරිස්සම් වුණේ
+explain everything=explaining everything=explained everything=හැමදේම පැහැදිලි කර=හැමදේම පැහැදිලි කරනවා=හැමදේම පැහැදිලි කළා=හැමදේම පැහැදිලි කළේ
+tell {m0} everything=telling {m0} everything=told {m0} everything={m2} ඔක්කොම කිය|{m2} හැමදේම කිය={m2} ඔක්කොම කියනවා|{m2} හැමදේම කියනවා={m2} ඔක්කොම කිව්වා|{m2} හැමදේම කිව්වා={m2} ඔක්කොම කිව්වේ
+kill {m0}=killing {m0}=killed {m0}={m1} මර={m1} මරනවා={m1} මැරුවා={m1} මැරුවේ
+save {m0}=saving {m0}=saved {m0}={m1} බේරග={m1} බේරගන්නවා={m1} බේරගත්තා={m1} බේරගත්තේ
+find {m0}=finding {m0}=found {m0}={m1} හොයාග={m1} හොයාගන්නවා={m1} හොයාගත්තා={m1} හොයාගත්තේ
+look for {m0}|search for {m0}=looking for {m0}|searching for {m0}=looked for {m0}|searched for {m0}={m1} හොය={m1} හොයනවා={m1} හෙව්වා|{m1} හොයලා={m1} හෙව්වේ
+look at {m0}=looking at {m0}=looked at {m0}={m5} දිහා බල={m5} දිහා බලනවා={m5} දිහා බැලුවා={m5} දිහා බැලුවේ
+watch {m0}=watching {m0}=watched {m0}={m1} බල={m1} බලනවා={m1} බැලුවා={m1} බැලුවේ
+see {m0}=seeing {m0}=saw {m0}|seen {m0}={m1} දකි={m1} දකිනවා={m1} දැක්කා={m1} දැක්කේ
+meet {m0}=meeting {m0}=met {m0}={m1} හම්බවෙ={m1} හම්බවෙනවා={m1} හම්බවුණා={m1} හම්බවුණේ
+trust {m0}|believe {m0}=trusting {m0}|believing {m0}=trusted {m0}|believed {m0}={m1} විශ්වාස කර={m1} විශ්වාස කරනවා={m1} විශ්වාස කළා={m1} විශ්වාස කළේ
+forget {m0}=forgetting {m0}=forgot {m0}|forgotten {m0}={m1} අමතක කර={m1} අමතක කරනවා={m1} අමතක කළා={m1} අමතක කළේ
+protect {m0}=protecting {m0}=protected {m0}={m1} ආරක්ෂා කර={m1} ආරක්ෂා කරනවා={m1} ආරක්ෂා කළා={m1} ආරක්ෂා කළේ
+catch {m0}=catching {m0}=caught {m0}={m1} අල්ලග={m1} අල්ලගන්නවා={m1} අල්ලගත්තා={m1} අල්ලගත්තේ
+shoot {m0}=shooting {m0}=shot {m0}={m2} වෙඩි තිය={m2} වෙඩි තියනවා={m2} වෙඩි තිව්වා={m2} වෙඩි තිව්වේ
+hit {m0}=hitting {m0}=hit {m0}={m2} ගහ={m2} ගහනවා={m2} ගැහුවා={m2} ගැහුවේ
+hurt {m0}=hurting {m0}=hurt {m0}={m2} රිද්ද={m2} රිද්දනවා={m2} රිද්දුවා={m2} රිද්දුවේ
+touch {m0}=touching {m0}=touched {m0}={m1} අල්ල={m1} අල්ලනවා={m1} ඇල්ලුවා={m1} ඇල්ලුවේ
+stop {m0}=stopping {m0}=stopped {m0}={m1} නවත්ත={m1} නවත්තනවා={m1} නැවැත්තුවා={m1} නැවැත්තුවේ
+bring {m0}=bringing {m0}=brought {m0}={m1} ගේ={m1} ගේනවා={m1} ගෙනාවා={m1} ගෙනාවේ
+take {m0}=taking {m0}=took {m0}|taken {m0}={m1} ග={m1} ගන්නවා={m1} ගත්තා={m1} ගත්තේ
+leave {m0}=leaving {m0}=left {m0}={m1} දාලා ය={m1} දාලා යනවා={m1} දාලා ගියා={m1} දාලා ගියේ
+hide {m0}=hiding {m0}=hid {m0}|hidden {m0}={m1} හංග={m1} හංගනවා={m1} හැංගුවා={m1} හැංගුවේ
+destroy {m0}=destroying {m0}=destroyed {m0}={m1} විනාශ කර={m1} විනාශ කරනවා={m1} විනාශ කළා={m1} විනාශ කළේ
+burn {m0}=burning {m0}=burned {m0}|burnt {m0}={m1} පුච්ච={m1} පුච්චනවා={m1} පිච්චුවා={m1} පිච්චුවේ
+marry {m0}=marrying {m0}=married {m0}={m1} බඳි={m1} බඳිනවා={m1} බැන්දා={m1} බැන්දේ
+kiss {m0}=kissing {m0}=kissed {m0}={m1} සිපග={m1} සිපගන්නවා={m1} සිපගත්තා={m1} සිපගත්තේ
+hear {m0}=hearing {m0}=heard {m0}={m1} අහ={m1} අහනවා={m1} ඇහුවා={m1} ඇහුවේ
+listen to {m0}=listening to {m0}=listened to {m0}={m5} කියන දේ අහ={m5} කියන දේ අහනවා={m5} කියන දේ ඇහුවා={m5} කියන දේ ඇහුවේ
+follow {m0}=following {m0}=followed {m0}={m2} පස්සෙන් එ={m2} පස්සෙන් එනවා={m2} පස්සෙන් ආවා={m2} පස්සෙන් ආවේ
+help {m0}=helping {m0}=helped {m0}={m2} උදව් කර={m2} උදව් කරනවා={m2} උදව් කළා={m2} උදව් කළේ
+call {m0}|phone {m0}=calling {m0}|phoning {m0}=called {m0}|phoned {m0}={m2} කතා කර={m2} කතා කරනවා={m2} කතා කළා={m2} කතා කළේ
+warn {m0}=warning {m0}=warned {m0}={m2} අනතුරු අඟව={m2} අනතුරු අඟවනවා={m2} අනතුරු ඇඟෙව්වා={m2} අනතුරු ඇඟෙව්වේ
+tell {m0}=telling {m0}=told {m0}={m2} කිය={m2} කියනවා={m2} කිව්වා={m2} කිව්වේ
+lie to {m0}=lying to {m0}=lied to {m0}={m2} බොරු කිය={m2} බොරු කියනවා={m2} බොරු කිව්වා={m2} බොරු කිව්වේ
+talk to {m0}|speak to {m0}|talk with {m0}=talking to {m0}|speaking to {m0}|talking with {m0}=talked to {m0}|spoke to {m0}|talked with {m0}={m3} කතා කර={m3} කතා කරනවා={m3} කතා කළා={m3} කතා කළේ
+go with {m0}=going with {m0}=went with {m0}={m3} ය={m3} යනවා={m3} ගියා={m3} ගියේ
+come with {m0}=coming with {m0}=came with {m0}={m3} එ={m3} එනවා={m3} ආවා={m3} ආවේ
+fight with {m0}|fight {m0}=fighting with {m0}|fighting {m0}=fought with {m0}|fought {m0}={m3} රණ්ඩු වෙ|{m3} ගහග={m3} රණ්ඩු වෙනවා={m3} රණ්ඩු වුණා={m3} රණ්ඩු වුණේ
+ask {m0}=asking {m0}=asked {m0}={m4} අහ={m4} අහනවා={m4} ඇහුවා={m4} ඇහුවේ
+wait for {f0}=waiting for {f0}=waited for {f0}={f1} එනකම් ඉ={f1} එනකම් ඉන්නවා={f1} එනකම් හිටියා={f1} එනකම් හිටියේ
+wait for him|wait for her=waiting for him|waiting for her=waited for him|waited for her=එයා එනකම් ඉ=එයා එනකම් ඉන්නවා=එයා එනකම් හිටියා=එයා එනකම් හිටියේ
+tell {m0} the truth=telling {m0} the truth=told {m0} the truth={m2} ඇත්ත කිය={m2} ඇත්ත කියනවා={m2} ඇත්ත කිව්වා={m2} ඇත්ත කිව්වේ
+tell the truth=telling the truth=told the truth=ඇත්ත කිය=ඇත්ත කියනවා=ඇත්ත කිව්වා=ඇත්ත කිව්වේ
+say that|say it|say so=saying that|saying it=said that|said it|said so=එහෙම කිය|ඒක කිය=එහෙම කියනවා|ඒක කියනවා=එහෙම කිව්වා|ඒක කිව්වා=එහෙම කිව්වේ|ඒක කිව්වේ
+come back|return=coming back|returning=came back|returned=ආපහු එ|ආයෙත් එ=ආපහු එනවා|ආයෙත් එනවා=ආපහු ආවා|ආයෙත් ආවා=ආපහු ආවේ|ආයෙත් ආවේ
+go back=going back=went back=ආපහු ය=ආපහු යනවා=ආපහු ගියා=ආපහු ගියේ
+go there=going there=went there=එහෙ ය|එහෙට ය=එහෙ යනවා|එහෙට යනවා=එහෙ ගියා|එහෙට ගියා=එහෙ ගියේ
+come here=coming here=came here=මෙහෙ එ|මෙහාට එ|මෙහෙට එ=මෙහෙ එනවා|මෙහෙට එනවා=මෙහෙ ආවා|මෙහෙට ආවා=මෙහෙ ආවේ|මෙහෙට ආවේ
+get out of here|leave here=getting out of here|leaving here=got out of here=මෙතනින් ය|මෙහෙන් ය=මෙතනින් යනවා|මෙහෙන් යනවා=මෙතනින් ගියා|මෙහෙන් ගියා=මෙතනින් ගියේ
+stay here=staying here=stayed here=මෙහෙ ඉ|මෙතන ඉ=මෙහෙ ඉන්නවා|මෙතන ඉන්නවා=මෙහෙ හිටියා|මෙතන හිටියා=මෙහෙ හිටියේ|මෙතන හිටියේ
+hide=hiding=hid=හැංගෙ=හැංගෙනවා|හැංගිලා ඉන්නවා=හැංගුණා=හැංගුණේ
+run away|escape=running away|escaping=ran away|escaped=පැනලා ය=පැනලා යනවා=පැනලා ගියා=පැනලා ගියේ
+die=dying=died=මැරෙ=මැරෙනවා=මැරුණා|මළා=මැරුණේ|මළේ
+live=living=lived=ජීවත් වෙ=ජීවත් වෙනවා=ජීවත් වුණා=ජීවත් වුණේ
+fight=fighting=fought=රණ්ඩු වෙ|සටන් කර=රණ්ඩු වෙනවා|සටන් කරනවා=රණ්ඩු වුණා|සටන් කළා=රණ්ඩු වුණේ|සටන් කළේ
+lie=lying=lied=බොරු කිය=බොරු කියනවා=බොරු කිව්වා=බොරු කිව්වේ
+joke=joking=joked=විහිළු කර=විහිළු කරනවා=විහිළු කළා=විහිළු කළේ
+win=winning=won=දින=දිනනවා=දිනුවා|දින්නා=දිනුවේ|දින්නේ
+lose=losing=lost=පරදි=පරදිනවා=පැරදුණා=පැරදුණේ
+try=trying=tried=උත්සාහ කර=උත්සාහ කරනවා=උත්සාහ කළා=උත්සාහ කළේ
+think=thinking=thought=හිත=හිතනවා=හිතුවා=හිතුවේ
+wait here=waiting here=waited here=මෙතන ඉ=මෙතන ඉන්නවා=මෙතන හිටියා=මෙතන හිටියේ
+shout|scream|yell=shouting|screaming|yelling=shouted|screamed|yelled=කෑගහ=කෑගහනවා=කෑගැහුවා=කෑගැහුවේ
+smoke=smoking=smoked=සිගරට් බො=සිගරට් බොනවා=සිගරට් බිව්වා=සිගරට් බිව්වේ
+dance=dancing=danced=නට=නටනවා=නැටුවා=නැටුවේ
+sing=singing=sang=සිංදු කිය=සිංදු කියනවා=සිංදු කිව්වා=සිංදු කිව්වේ
+go to {p0}=going to {p0}=went to {p0}={p1} ය={p1} යනවා={p1} ගියා={p1} ගියේ
+go home=going home=went home=ගෙදර ය=ගෙදර යනවා=ගෙදර ගියා=ගෙදර ගියේ
+go to work=going to work=went to work=වැඩට ය=වැඩට යනවා=වැඩට ගියා=වැඩට ගියේ
+go=going=went=ය=යනවා=ගියා=ගියේ
+come home=coming home=came home=ගෙදර එ=ගෙදර එනවා=ගෙදර ආවා=ගෙදර ආවේ
+come to {p0}=coming to {p0}=came to {p0}={p1} එ={p1} එනවා={p1} ආවා={p1} ආවේ
+come=coming=came=එ=එනවා=ආවා=ආවේ
+pee|urinate=peeing=peed=චූ කර=චූ කරනවා=චූ කළා=චූ කළේ
+take a bath|bathe|shower|take a shower=taking a bath|bathing|showering=took a bath|bathed=නා=නානවා=නෑවා=නෑවේ
+sleep|go to sleep=sleeping=slept=නිදාග=නිදාගන්නවා|නිදාගෙන ඉන්නවා|නිදි=නිදාගත්තා=නිදාගත්තේ
+wake up|get up=waking up|getting up=woke up|got up=නැගිටි=නැගිටිනවා=නැගිට්ටා=නැගිට්ටේ
+eat {o3}=eating {o3}=ate {o3}={o2} ක={o2} කනවා={o2} කෑවා={o2} කෑවේ
+eat=eating=ate=ක|කෑම ක=කනවා|කෑම කනවා=කෑවා|කෑම කෑවා=කෑවේ|කෑම කෑවේ
+drink {o3}=drinking {o3}=drank {o3}={o2} බො={o2} බොනවා={o2} බිව්වා={o2} බිව්වේ
+drink=drinking=drank=බො=බොනවා=බිව්වා=බිව්වේ
+cook {o3}=cooking {o3}=cooked {o3}={o2} උය={o2} උයනවා={o2} ඉව්වා={o2} ඉව්වේ
+cook=cooking=cooked=උය|කෑම හද=උයනවා|කෑම හදනවා=ඉව්වා|කෑම හැදුවා=ඉව්වේ|කෑම හැදුවේ
+buy {o3}=buying {o3}=bought {o3}={o2} ග={o2} ගන්නවා={o2} ගත්තා={o2} ගත්තේ
+see a doctor|see the doctor=seeing a doctor=saw a doctor=ඩොක්ටර් කෙනෙක් හම්බවෙ|වෛද්‍යවරයෙක් හමුවෙ|ඩොක්ටර්ව හම්බවෙ=ඩොක්ටර් කෙනෙක් හම්බවෙනවා=ඩොක්ටර් කෙනෙක් හම්බවුණා=ඩොක්ටර් කෙනෙක් හම්බවුණේ
+call a doctor=calling a doctor=called a doctor=ඩොක්ටර් කෙනෙකුට කතා කර|වෛද්‍යවරයෙකුට කතා කර=ඩොක්ටර් කෙනෙකුට කතා කරනවා=ඩොක්ටර් කෙනෙකුට කතා කළා=ඩොක්ටර් කෙනෙකුට කතා කළේ
+call the police=calling the police=called the police=පොලිසියට කතා කර=පොලිසියට කතා කරනවා=පොලිසියට කතා කළා=පොලිසියට කතා කළේ
+call an ambulance=calling an ambulance=called an ambulance=ගිලන් රථයකට කතා කර|ඇම්බියුලන්ස් එකකට කතා කර=ගිලන් රථයකට කතා කරනවා=ගිලන් රථයකට කතා කළා=ගිලන් රථයකට කතා කළේ
+call you later=calling you later=called you later=පස්සේ කතා කර|ඔයාට පස්සේ කතා කර=පස්සේ කතා කරනවා=පස්සේ කතා කළා=පස්සේ කතා කළේ
+talk later=talking later=talked later=පස්සේ කතා කර=පස්සේ කතා කරනවා=පස්සේ කතා කළා=පස්සේ කතා කළේ
+call you=calling you=called you=ඔයාට කතා කර|කතා කර=ඔයාට කතා කරනවා=ඔයාට කතා කළා=ඔයාට කතා කළේ
+call me=calling me=called me=මට කතා කර=මට කතා කරනවා=මට කතා කළා=මට කතා කළේ
+talk|speak=talking|speaking=talked|spoke=කතා කර=කතා කරනවා=කතා කළා=කතා කළේ
+help me=helping me=helped me=මට උදව් කර=මට උදව් කරනවා=මට උදව් කළා=මට උදව් කළේ
+help you=helping you=helped you=ඔයාට උදව් කර=ඔයාට උදව් කරනවා=ඔයාට උදව් කළා=ඔයාට උදව් කළේ
+talk to you|speak to you=talking to you=talked to you=ඔයා එක්ක කතා කර=ඔයා එක්ක කතා කරනවා=ඔයා එක්ක කතා කළා=ඔයා එක්ක කතා කළේ
+call a taxi=calling a taxi=called a taxi=ටැක්සි එකකට කතා කර=ටැක්සි එකකට කතා කරනවා=ටැක්සි එකකට කතා කළා=ටැක්සි එකකට කතා කළේ
+swim=swimming=swam=පීන=පීනනවා=පීනුවා=පීනුවේ
+walk=walking=walked=ඇවිදි=ඇවිදිනවා=ඇවිද්දා=ඇවිද්දේ
+run=running=ran=දුව=දුවනවා=දිව්වා=දිව්වේ
+drive=driving=drove=වාහනේ එළව=වාහනේ එළවනවා=වාහනේ එළෙව්වා=වාහනේ එළෙව්වේ
+tell me=telling me=told me=මට කිය=මට කියනවා=මට කිව්වා=මට කිව්වේ
+send me a message=sending me a message=sent me a message=මට මැසේජ් එකක් දා|මට පණිවිඩයක් එව=මට මැසේජ් එකක් දානවා=මට මැසේජ් එකක් දැම්මා=මට මැසේජ් එකක් දැම්මේ
+sit here=sitting here=sat here=මෙතන වාඩි වෙ|මෙහෙ වාඩි වෙ=මෙතන වාඩි වෙනවා=මෙතන වාඩි වුණා=මෙතන වාඩි වුණේ
+sit down|sit=sitting=sat down|sat=වාඩි වෙ=වාඩි වෙනවා=වාඩි වුණා=වාඩි වුණේ
+stand up=standing up=stood up=නැගිටි=නැගිටිනවා=නැගිට්ටා=නැගිට්ටේ
+wait for the bus=waiting for the bus=waited for the bus=බස් එක එනකම් ඉ=බස් එක එනකම් ඉන්නවා=බස් එක එනකම් හිටියා=බස් එක එනකම් හිටියේ
+wait for you=waiting for you=waited for you=ඔයා එනකම් ඉ=ඔයා එනකම් ඉන්නවා=ඔයා එනකම් හිටියා=ඔයා එනකම් හිටියේ
+cry=crying=cried=අඬ=අඬනවා=ඇඬුවා=ඇඬුවේ
+laugh=laughing=laughed=හිනා වෙ=හිනා වෙනවා=හිනා වුණා=හිනා වුණේ
+live in {q0}=living in {q0}=lived in {q0}={q2} ජීවත් වෙ={q2} ජීවත් වෙනවා={q2} ජීවත් වුණා={q2} ජීවත් වුණේ
+work in {q0}=working in {q0}=worked in {q0}={q2} වැඩ කර={q2} වැඩ කරනවා={q2} වැඩ කළා={q2} වැඩ කළේ
+work at {p0}|work in {p0}=working at {p0}|working in {p0}=worked at {p0}|worked in {p0}={p2} වැඩ කර={p2} වැඩ කරනවා={p2} වැඩ කළා={p2} වැඩ කළේ
+work=working=worked=වැඩ කර=වැඩ කරනවා=වැඩ කළා=වැඩ කළේ
+study=studying=studied=පාඩම් කර=පාඩම් කරනවා=පාඩම් කළා=පාඩම් කළේ
+learn Sinhala=learning Sinhala=learned Sinhala=සිංහල ඉගෙන ග=සිංහල ඉගෙන ගන්නවා=සිංහල ඉගෙන ගත්තා=සිංහල ඉගෙන ගත්තේ
+learn English=learning English=learned English=ඉංග්‍රීසි ඉගෙන ග=ඉංග්‍රීසි ඉගෙන ගන්නවා=ඉංග්‍රීසි ඉගෙන ගත්තා=ඉංග්‍රීසි ඉගෙන ගත්තේ
+play=playing=played=සෙල්ලම් කර=සෙල්ලම් කරනවා=සෙල්ලම් කළා=සෙල්ලම් කළේ
+watch TV|watch television=watching TV|watching television=watched TV=ටීවී බල=ටීවී බලනවා=ටීවී බැලුවා=ටීවී බැලුවේ
+read {o3}=reading {o3}=read {o3}={o2} කියව={o2} කියවනවා={o2} කියෙව්වා={o2} කියෙව්වේ
+open {o0}=opening {o0}=opened {o0}={o1} අරි|{o1} විවෘත කර={o1} අරිනවා={o1} ඇරියා={o1} ඇරියේ
+close {o0}|shut {o0}=closing {o0}=closed {o0}={o1} වහ|{o1} වස={o1} වහනවා={o1} වැහුවා={o1} වැහුවේ
+turn off {o0}|switch off {o0}|turn {o0} off=turning off {o0}=turned off {o0}={o1} නිව|{o1} ඕෆ් කර|{o1} නිවා දම={o1} නිවනවා={o1} නිව්වා={o1} නිව්වේ
+turn on {o0}|switch on {o0}|turn {o0} on=turning on {o0}=turned on {o0}={o1} දා|{o1} ඔන් කර|{o1} දල්ව={o1} දානවා={o1} දැම්මා={o1} දැම්මේ
+use {o0}=using {o0}=used {o0}={o1} පාවිච්චි කර|{o1} භාවිතා කර={o1} පාවිච්චි කරනවා={o1} පාවිච්චි කළා={o1} පාවිච්චි කළේ
+do it|do that=doing it|doing that=did it|did that=ඒක කර=ඒක කරනවා=ඒක කළා=ඒක කළේ
+do this=doing this=did this=මේක කර=මේක කරනවා=මේක කළා=මේක කළේ
+do=doing=did=කර=කරනවා=කළා=කළේ
+forget me=forgetting me=forgot me=මාව අමතක කර=මාව අමතක කරනවා=මාව අමතක කළා=මාව අමතක කළේ
+stay=staying=stayed=ඉ=ඉන්නවා=හිටියා=හිටියේ
+go away=going away=went away=ය=යනවා=ගියා=ගියේ
+leave=leaving=left=ය=යනවා=ගියා=ගියේ
+wait=waiting=waited=ඉ|බලාගෙන ඉ=බලාගෙන ඉන්නවා=බලාගෙන හිටියා=බලාගෙන හිටියේ
+move=moving=moved=හෙල්ලෙ=හෙල්ලෙනවා=හෙල්ලුණා=හෙල්ලුණේ
+"""
+
+const PLACES: str = """
+{q0}={q1}={q2}={q3}={q4}
+the toilet|the washroom|the restroom|the lavatory|the loo=වැසිකිළියට|ටොයිලට් එකට|ටොයිලට්|වොෂ් රූම් එකට|වෝෂ් රූම් එකට=වැසිකිළියේ|ටොයිලට් එකේ|වොෂ් රූම් එකේ=වැසිකිළිය|ටොයිලට් එක|වොෂ් රූම් එක=වැසිකිළියේ ඉඳන්
+the bathroom=නාන කාමරයට|බාත් රූම් එකට=නාන කාමරයේ|බාත් රූම් එකේ=නාන කාමරය|බාත් රූම් එක=නාන කාමරයේ ඉඳන්
+school=ඉස්කෝලෙට|ඉස්කෝලේ|පාසලට|පාසල්=ඉස්කෝලේ|පාසලේ=ඉස්කෝලේ|පාසල=ඉස්කෝලේ ඉඳන්
+the hospital=රෝහලට|ඉස්පිරිතාලෙට|හොස්පිටල් එකට=රෝහලේ|ඉස්පිරිතාලේ=රෝහල|ඉස්පිරිතාලේ|හොස්පිටල් එක=රෝහලේ ඉඳන්
+the bank=බැංකුවට=බැංකුවේ=බැංකුව=බැංකුවේ ඉඳන්
+the shop|the store=කඩේට|කඩේට|කඩයට=කඩේ=කඩේ|කඩය=කඩේ ඉඳන්
+the market=මාර්කට් එකට|වෙළඳපොළට|පොළට=මාර්කට් එකේ|වෙළඳපොළේ|පොළේ=මාර්කට් එක|වෙළඳපොළ|පොළ=මාර්කට් එකේ ඉඳන්
+the office=ඔෆිස් එකට|කාර්යාලයට=ඔෆිස් එකේ|කාර්යාලයේ=ඔෆිස් එක|කාර්යාලය=ඔෆිස් එකේ ඉඳන්
+the hotel=හෝටලයට=හෝටලයේ=හෝටලය=හෝටලයේ ඉඳන්
+the airport=ගුවන්තොටුපොළට|එයාපෝට් එකට=ගුවන්තොටුපොළේ=ගුවන්තොටුපොළ|එයාපෝට් එක=ගුවන්තොටුපොළේ ඉඳන්
+the police station|the police=පොලිසියට=පොලිසියේ=පොලිසිය|පොලිස් ස්ථානය|පොලිස් ස්ටේෂන් එක=පොලිසියේ ඉඳන්
+the bus stop=බස් හෝල්ට් එකට|බස් නැවතුමට=බස් හෝල්ට් එකේ|බස් නැවතුමේ=බස් හෝල්ට් එක|බස් නැවතුම=බස් හෝල්ට් එකේ ඉඳන්
+the bus stand|the bus station=බස් ස්ටෑන්ඩ් එකට=බස් ස්ටෑන්ඩ් එකේ=බස් ස්ටෑන්ඩ් එක=බස් ස්ටෑන්ඩ් එකේ ඉඳන්
+the train station|the railway station|the station=දුම්රිය ස්ථානයට|ස්ටේෂන් එකට=දුම්රිය ස්ථානයේ|ස්ටේෂන් එකේ=දුම්රිය ස්ථානය|ස්ටේෂන් එක=දුම්රිය ස්ථානයේ ඉඳන්
+the pharmacy=ෆාමසියට|ෆාමසි එකට=ෆාමසියේ|ෆාමසි එකේ=ෆාමසිය|ෆාමසි එක=ෆාමසියේ ඉඳන්
+the temple=පන්සලට|පන්සල්=පන්සලේ=පන්සල=පන්සලේ ඉඳන්
+church=පල්ලියට|පල්ලි=පල්ලියේ=පල්ලිය=පල්ලියේ ඉඳන්
+the beach=මුහුදු වෙරළට|බීච් එකට|වෙරළට=වෙරළේ|බීච් එකේ=මුහුදු වෙරළ|බීච් එක|වෙරළ=වෙරළේ ඉඳන්
+"""
+
+const TOWNS: str = """
+Sri Lanka=ලංකාවට|ශ්‍රී ලංකාවට=ලංකාවේ|ශ්‍රී ලංකාවේ=ශ්‍රී ලංකාව|ලංකාව=ලංකාවෙන්|ශ්‍රී ලංකාවෙන්
+Colombo=කොළඹට|කොළඹ=කොළඹ=කොළඹ=කොළඹින්|කොළඹ ඉඳන්
+Kandy=මහනුවරට|නුවරට|මහනුවර|නුවර=මහනුවර|නුවර=මහනුවර|නුවර=මහනුවරින්|නුවරින්
+Galle=ගාල්ලට|ගාල්ලේ=ගාල්ලේ=ගාල්ල=ගාල්ලෙන්
+Matara=මාතරට|මාතර=මාතර=මාතර=මාතරින්
+Jaffna=යාපනයට|යාපනේට=යාපනයේ|යාපනේ=යාපනය=යාපනයෙන්
+Negombo=මීගමුවට=මීගමුවේ=මීගමුව=මීගමුවෙන්
+Kurunegala=කුරුණෑගලට|කුරුණෑගල=කුරුණෑගල=කුරුණෑගල=කුරුණෑගලින්
+Anuradhapura=අනුරාධපුරයට|අනුරාධපුරේට=අනුරාධපුරයේ|අනුරාධපුරේ=අනුරාධපුරය=අනුරාධපුරයෙන්
+Polonnaruwa=පොළොන්නරුවට=පොළොන්නරුවේ=පොළොන්නරුව=පොළොන්නරුවෙන්
+Nuwara Eliya=නුවරඑළියට|නුවර එළියට=නුවරඑළියේ|නුවර එළියේ=නුවරඑළිය|නුවර එළිය=නුවරඑළියෙන්
+Badulla=බදුල්ලට=බදුල්ලේ=බදුල්ල=බදුල්ලෙන්
+Ratnapura=රත්නපුරයට|රත්නපුරේට=රත්නපුරයේ|රත්නපුරේ=රත්නපුරය=රත්නපුරයෙන්
+Trincomalee=ත්‍රිකුණාමලයට|ත්‍රිකුණාමලේට=ත්‍රිකුණාමලයේ|ත්‍රිකුණාමලේ=ත්‍රිකුණාමලය=ත්‍රිකුණාමලයෙන්
+Batticaloa=මඩකලපුවට=මඩකලපුවේ=මඩකලපුව=මඩකලපුවෙන්
+Gampaha=ගම්පහට|ගම්පහ=ගම්පහ=ගම්පහ=ගම්පහින්
+Kalutara=කළුතරට|කළුතර=කළුතර=කළුතර=කළුතරින්
+Hambantota=හම්බන්තොටට|හම්බන්තොට=හම්බන්තොට=හම්බන්තොට=හම්බන්තොටින්
+Sigiriya=සීගිරියට=සීගිරියේ=සීගිරිය=සීගිරියෙන්
+Dambulla=දඹුල්ලට=දඹුල්ලේ=දඹුල්ල=දඹුල්ලෙන්
+India=ඉන්දියාවට=ඉන්දියාවේ=ඉන්දියාව=ඉන්දියාවෙන්
+"""
+
+const THINGS: str = """
+{p0}={p3}={p3}={p0}
+my password=මගේ පාස්වර්ඩ් එක|මගේ මුරපදය=මගේ පාස්වර්ඩ් එක=my password
+my key|my keys=මගේ යතුර|මගේ යතුරු=මගේ යතුර=my key
+my car=මගේ කාර් එක=මගේ කාර් එක=my car
+my book=මගේ පොත=මගේ පොත=my book
+the phone=ෆෝන් එක|දුරකථනය=ෆෝන් එකක්|දුරකථනයක්=a phone
+your phone=ඔයාගේ ෆෝන් එක=ඔයාගේ ෆෝන් එක=your phone
+your toilet|your bathroom|your washroom=ඔයාගේ වැසිකිළිය|ඔයාගේ ටොයිලට් එක=ඔයාගේ වැසිකිළිය=your toilet
+your number|your phone number=ඔයාගේ නම්බර් එක|ඔයාගේ දුරකථන අංකය=ඔයාගේ නම්බර් එක=your number
+my bag=මගේ බෑග් එක=මගේ බෑග් එක=my bag
+my phone=මගේ ෆෝන් එක|මගේ දුරකථනය=මගේ ෆෝන් එක=my phone
+my wallet=මගේ පර්ස් එක=මගේ පර්ස් එක=my wallet
+my passport=මගේ පාස්පෝට් එක|මගේ පාස්පෝර්ට් එක=මගේ පාස්පෝට් එක=my passport
+the water=වතුර|වතුර ටික=වතුර|වතුර ටිකක්=water|some water|a little water
+this food=මේ කෑම=මේ කෑම=this food
+the food=කෑම|කෑම එක=කෑම=food|some food
+the rice=බත්=බත්=rice
+the tea=තේ|තේ එක=තේ=tea|some tea
+the cup of tea=තේ එක=තේ එකක්=a cup of tea
+the coffee=කෝපි|කෝපි එක=කෝපි=coffee|some coffee
+the cup of coffee=කෝපි එක=කෝපි එකක්=a cup of coffee
+the milk=කිරි=කිරි=milk
+the bread=පාන්=පාන්=bread|some bread
+the money=සල්ලි|මුදල්=සල්ලි|මුදල්=money
+the help=උදව්වක්|උදව්=උදව්වක්|උදව්=help|some help
+the medicine=බෙහෙත්=බෙහෙත්=medicine|some medicine
+the taxi=ටැක්සි එක=ටැක්සි එකක්|ටැක්සියක්=a taxi
+the bus=බස් එක=බස් එකක්=a bus
+the train=කෝච්චිය|දුම්රිය=කෝච්චියක්|දුම්රියක්=a train
+the ticket=ටිකට් එක=ටිකට් එකක්=a ticket
+the room=කාමරය|කාමරේ=කාමරයක්=a room
+the doctor=ඩොක්ටර්|වෛද්‍යවරයා=ඩොක්ටර් කෙනෙක්|වෛද්‍යවරයෙක්=a doctor
+the book=පොත=පොතක්=a book
+the car=කාර් එක=කාර් එකක්=a car
+the house=ගෙදර|ගෙය=ගෙයක්=a house
+the pen=පෑන=පෑනක්=a pen
+the door=දොර=දොරක්=a door
+the window=ජනේලය|ජනේලේ=ජනේලයක්=a window
+the light=ලයිට් එක|ආලෝකය=ලයිට් එකක්=a light
+the fan=ෆෑන් එක=ෆෑන් එකක්=a fan
+the TV=ටීවී එක=ටීවී එකක්=a TV
+the wifi=වයිෆයි=වයිෆයි=wifi
+the weather=කාලගුණය=කාලගුණය=weather
+"""
+
+const FEELINGS: str = """
+hungry=බඩගිනියි|බඩගිනි=බඩගිනි
+thirsty=තිබහයි|පිපාසයි=තිබහ
+sleepy=නිදිමතයි|නින්ද එනවා=නිදිමත
+tired=මහන්සියි|හති=මහන්සි
+sick|ill=අසනීපයි|සනීප නැහැ=අසනීප
+cold=සීතලයි=සීතල
+angry=තරහයි|කේන්තියි=තරහ
+happy=සතුටුයි=සතුටු
+scared|afraid=බයයි=බය
+"""
+
+const ILLNESSES: str = """
+headache=ඔළුව කැක්කුමයි|ඔළුව රිදෙනවා|හිසේ කැක්කුමක් තියෙනවා|හිසරදයි|ඔළුවේ කැක්කුමයි=ඔළුව කැක්කුම
+stomach ache|stomachache=බඩ රිදෙනවා|බඩේ කැක්කුමයි|බඩ කැක්කුමයි=බඩේ කැක්කුම
+fever=උණ තියෙනවා|උණ|උණයි|උණ ගැනිලා=උණ
+cough=කැස්සයි|කැස්ස=කැස්ස
+"""
+
+const JOBS: str = """
+teacher=ටීචර් කෙනෙක්|ගුරුවරයෙක්|ගුරුවරියක්
+doctor=ඩොක්ටර් කෙනෙක්|වෛද්‍යවරයෙක්|වෛද්‍යවරියක්
+nurse=නර්ස් කෙනෙක්|හෙදියක්
+student=ශිෂ්‍යයෙක්|ශිෂ්‍යාවක්|ළමයෙක්
+driver=ඩ්‍රයිවර් කෙනෙක්|රියදුරෙක්
+farmer=ගොවියෙක්
+engineer=ඉංජිනේරුවෙක්
+lawyer=නීතිඥයෙක්
+police officer|policeman=පොලිස් නිලධාරියෙක්
+soldier=සොල්දාදුවෙක්
+tourist=සංචාරකයෙක්
+"""
+const QUALITIES: str = """
+good=හොඳ
+bad=නරක
+beautiful|pretty=ලස්සන
+expensive=ගණන්
+cheap=ලාබ
+hot=රස්නෙ|රත්
+cold=සීතල
+big=ලොකු
+small=පොඩි
+clean=පිරිසිදු
+dirty=අපිරිසිදු|කිළිටු
+spicy=සැර
+tasty|delicious=රස
+sweet=පැණි රස
+far=දුර
+near|close=ළඟ
+difficult|hard=අමාරු
+easy=ලේසි
+wrong=වැරදි
+late=පරක්කු
+ready=ලෑස්ති|සූදානම්
+important=වැදගත්
+"""
+
+const SUBJECTS: str = """
+this|this one=මේක|මෙය
+it|that|that one=ඒක|අරක|එය
+{o0}={o1}
+"""
+
+const QUESTIONS: str = """
+what=මොනවද|මොකක්ද
+where=කොහෙද
+when=කවදාද
+why=ඇයි
+what time=කීයටද
+how=කොහොමද
+"""
+
+const TIMES: str = """
+today=අද
+tomorrow=හෙට
+yesterday=ඊයේ
+now|right now=දැන්
+tonight=අද රෑ|අද රෑට
+tomorrow morning=හෙට උදේ
+next week=ලබන සතියේ
+in the morning=උදේට|උදේ
+at night=රෑට|රෑ
+quickly=ඉක්මනට|ඉක්මනින්
+slowly=හෙමින්
+again=ආයෙත්|නැවත
+later=පස්සේ|පසුව
+"""
+
+/// Replaced in Sinhala before the model reads it. Longer entries first.
+pub const SPOKEN: str = """
+උඹට=ඔයාට
+උඹව=ඔයාව
+උඹේ=ඔයාගේ
+උඹලා=ඔයාලා
+උඹ=ඔයා
+තමුසේ=ඔයා
+තමුසෙ=ඔයා
+තමුන්ට=ඔයාට
+තමුන්=ඔයා
+මං=මම
+ඕන නෑ=අවශ්‍ය නැහැ
+ඕන නැහැ=අවශ්‍ය නැහැ
+ඕනේ නෑ=අවශ්‍ය නැහැ
+ඕනේ නැහැ=අවශ්‍ය නැහැ
+පරක්කු වෙනවා=ප්‍රමාද වෙනවා
+පරක්කුයි=ප්‍රමාදයි
+පරක්කු=ප්‍රමාද
+හංගනවා=සඟවනවා
+හංගන්නේ=සඟවන්නේ
+හැංගිලා=සැඟවිලා
+නෝනා=බිරිඳ
+එනකම්=එනතුරු
+කට වහගෙන=නිශ්ශබ්දව
+කට වහගන්න=නිශ්ශබ්ද වෙන්න
+කාර් එකේ=මෝටර් රථයේ
+කාර් එකට=මෝටර් රථයට
+කාර් එක=මෝටර් රථය
+සල්ලි ටික=මුදල්
+සල්ලි=මුදල්
+යතුරු ටික=යතුරු
+ආයෙත්=නැවත
+ඉඳපන්=ඉන්න
+හිටපන්=ඉන්න
+පලයන්=යන්න
+පලයං=යන්න
+වරෙන්=එන්න
+වරෙං=එන්න
+කියපන්=කියන්න
+කරපන්=කරන්න
+බලපන්=බලන්න
+දීපන්=දෙන්න
+ගනින්=ගන්න
+අහපන්=අහන්න
+නැගිටපන්=නැගිටින්න
+දාපන්=දාන්න
+දුවපන්=දුවන්න
+එව්වේ=යැව්වේ
+එව්වා=යැව්වා
+හොයනවා=සොයනවා
+හොයන්නේ=සොයන්නේ
+හොයාගත්තා=සොයාගත්තා
+හොයාගන්න=සොයාගන්න
+යාළුවා=මිතුරා
+යාළුවෝ=මිතුරන්
+යාළුවෙක්=මිතුරෙක්
+වැසිකිළියට=නාන කාමරයට
+වැසිකිලියට=නාන කාමරයට
+වැසිකිළියේ=නාන කාමරයේ
+වැසිකිළිය=නාන කාමරය
+ටොයිලට් එකට=නාන කාමරයට
+ටොයිලට් එකේ=නාන කාමරයේ
+ටොයිලට් එක=නාන කාමරය
+නිදිමතයි=නින්ද එනවා
+තිබහයි=වතුර බොන්න ඕනේ
+ඔළුව කැක්කුමයි=හිසේ කැක්කුමක් තියෙනවා
+ඔළුව රිදෙනවා=හිස රිදෙනවා
+දොර අරින්න=දොර විවෘත කරන්න
+පොඩ්ඩක් ඉන්න=මොහොතක් රැඳී සිටින්න
+ටිකක් ඉන්න=මොහොතක් රැඳී සිටින්න
+පොඩ්ඩක්=ටිකක්
+වැස්ස වහිනවා=වැස්ස වැටෙනවා
+වහිනවා=වැස්ස වැටෙනවා
+වහියිද=වැස්ස වැටෙයිද
+රස්නෙයි=උණුසුම්
+රස්නේ=උණුසුම්
+බැඳලද=විවාහකද
+කෑවද=ආහාර ගත්තාද
+කෑවාද=ආහාර ගත්තාද
+නුවර එළිය=නුවරඑළිය
+නුවර එළියට=නුවරඑළියට
+නුවර=මහනුවර
+නුවරට=මහනුවරට
+ඉස්කෝලේ=පාසල්
+ඉස්කෝලෙට=පාසලට
+කවද්ද=කවදාද
+කවදද=කවදාද
+"""
+
+/// Replaced in the model's Sinhala when the English has the word in front.
+/// Longer entries first.
+pub const CORRECTIONS: str = """
+toilet=ටොයිලට් වෙත=වැසිකිළියට
+toilet=ටොයිලට් එකට=වැසිකිළියට
+toilet=ටොයිලට් එකේ=වැසිකිළියේ
+toilet=ටොයිලට් එක=වැසිකිළිය
+toilet=ටොයිලට්ට=වැසිකිළියට
+toilet=ටොයිලට්=වැසිකිළිය
+Kamal=කම්ල්=කමල්
+Kamal=කැමල්=කමල්
+Kamal=කාමල්=කමල්
+Sinhala=සිංහාලා=සිංහල
+Sinhala=සින්හාලා=සිංහල
+=ලැබූෙමි=ලැබුවෙමි
+"""

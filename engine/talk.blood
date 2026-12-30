@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 KD Jayakody
+
+namespace ensi.talk
+
+// The talkative mode. The model knows both the written and the spoken form of
+// most things and leans to the written one. Here it is made to lean the other
+// way while it writes, so the rest of the sentence still fits.
+
+/// How much more likely to make a token.
+@derive(Copy)
+pub struct Lean {
+    token: u32
+    by: f32
+}
+
+/// The rules of `table` (see talk_data.blood) for the pieces of `vocab`.
+pub fn leanings(vocab: ensi.vocab.Vocab, table: str) -> Vec<Lean> {
+    let out: Vec<Lean> = []
+    let rules = std.bytes.of_str(table)
+    for i in ensi.vocab.RESERVED.to_u64()..vocab.len() {
+        let piece = vocab.piece(i.to_u32())
+        let from = 0u64
+        let by = 0i32
+        for to in 0..rules.len() {
+            if rules[to] != '\n' {
+                continue
+            }
+            if fits(rules[from + 2..to], piece) {
+                let strength = (rules[from + 1] - '0').to_i32()
+                by += if rules[from] == '-' { 0 - strength } else { strength }
+            }
+            from = to + 1
+        }
+        if by != 0 {
+            out.push(Lean { token: i.to_u32(), by: by.to_f32() })
+        }
+    }
+    out
+}
+
+priv fn fits(rule: [u8], piece: [u8]) -> bool {
+    if rule[0] == '*' {
+        let end = rule[1..rule.len]
+        return piece.len >= end.len && std.slice.eq(piece[piece.len - end.len..piece.len], end)
+    }
+    // The vocabulary marks the start of a word with three bytes.
+    let whole = rule[rule.len - 1] == '.'
+    let word = rule[1..if whole { rule.len - 1 } else { rule.len }]
+    if !ensi.utf8.has(piece, 0, b"\xE2\x96\x81") || !ensi.utf8.has(piece, 3, word) {
+        return false
+    }
+    !whole || piece.len == word.len + 3
+}
+
+/// Apply `leanings` to the scores of one next token.
+pub fn lean(leanings: [Lean], mut logits: [f32]) {
+    for i in 0..leanings.len {
+        let l = leanings[i]
+        logits[l.token.to_u64()] = logits[l.token.to_u64()] + l.by
+    }
+}
+
+// ---- clauses ----
+
+/// Cut `text` as `ensi.text.split` does, and also at the commas around what
+/// is said on its own: "Yes,", "Listen,", ", sir". The model garbles those,
+/// and does better with the rest once they are gone.
+pub fn split(g: ensi.phrases.Grammar, text: [u8], english: bool) -> Vec<ensi.text.Piece> {
+    let out: Vec<ensi.text.Piece> = []
+    for p in ensi.text.split(text, 0) {
+        let commas: Vec<u64> = []
+        for at in p.from + 1..p.to {
+            if text[at] == ' ' && text[at - 1] == ',' {
+                commas.push(at - 1)
+            }
+        }
+        if commas.is_empty() || commas.len() > MAX_COMMAS || g.translate(text[p.from..p.to], english, .Talkative) is .Some(_) {
+            out.push(p)
+        } else {
+            cut(g, text, p, commas.view_of(), english, mut out)
+        }
+    }
+    out
+}
+
+/// Longer lists are not talk.
+const MAX_COMMAS: u64 = 6
+
+priv fn cut(g: ensi.phrases.Grammar, text: [u8], p: ensi.text.Piece, commas: [u64], english: bool, mut out: Vec<ensi.text.Piece>) {
+    let first = out.len()
+    let from = p.from
+    let was_apart = true
+    let asks = false
+    // The last piece that is more than a word.
+    let main = first
+    for i in 0..commas.len + 1 {
+        let to = if i < commas.len { commas[i] } else { p.to }
+        let clause = text[from..to]
+        let known = g.translate(clause, english, .Talkative)
+        let word = is_word(clause)
+        let apart = word || known is .Some(_)
+        if was_apart || apart {
+            out.push(ensi.text.Piece { from: from, to: to, mark: 0, later: i > 0, open: i < commas.len })
+        } else {
+            let joined = out.len() - 1
+            out[joined] = ensi.text.Piece { from: out[joined].from, to: to, mark: 0, later: out[joined].later, open: i < commas.len }
+        }
+        if !word && (known is .None || out.len() == first + 1) {
+            main = out.len() - 1
+        }
+        asks = i == commas.len && asks_itself(g, clause, english)
+        was_apart = apart
+        from = std.num.min(to + 2, p.to)
+    }
+    let mark = text[p.to - 1]
+    if mark == '?' && !asks && main + 1 < out.len() {
+        out[main] = ensi.text.Piece { from: out[main].from, to: out[main].to, mark: mark, later: out[main].later, open: out[main].open }
+    }
+}
+
+priv fn is_word(clause: [u8]) -> bool {
+    for b in clause {
+        if b == ' ' {
+            return false
+        }
+    }
+    true
+}
+
+/// Whether "right?" is a question even without its mark.
+priv fn asks_itself(g: ensi.phrases.Grammar, clause: [u8], english: bool) -> bool {
+    if clause[clause.len - 1] != '?' {
+        return false
+    }
+    g.translate(clause[0..clause.len - 1], english, .Talkative) is .Some(t) && t[t.len() - 1] == '?'
+}
+
+/// Fit the translation of a clause into its sentence.
+pub fn fit(p: ensi.text.Piece, move text: Vec<u8>) -> Vec<u8> {
+    if p.open {
+        while text.len() > 1 && is_mark(text[text.len() - 1]) {
+            text.truncate(text.len() - 1)
+        }
+    }
+    if p.later {
+        ensi.phrases.lower(mut text, 0)
+    }
+    text
+}
+
+priv fn is_mark(b: u8) -> bool {
+    b == '.' || b == '?' || b == '!' || b == ','
+}

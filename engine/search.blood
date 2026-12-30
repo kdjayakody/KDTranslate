@@ -61,8 +61,8 @@ pub fn Search.start(store: ensi.store.Store, mut w: ensi.model.Work, source: ens
     }
 }
 
-/// Write one more token. Returns whether there is more to write.
-pub fn Search.step(mut s: Search, store: ensi.store.Store, mut w: ensi.model.Work) -> bool {
+/// Write one more token, preferring some as `leanings` say. Returns whether there is more to write.
+pub fn Search.step(mut s: Search, store: ensi.store.Store, mut w: ensi.model.Work, leanings: [ensi.talk.Lean]) -> bool {
     let ids: Vec<u32> = []
     let slots: Vec<u64> = []
     for b in s.beams {
@@ -75,6 +75,9 @@ pub fn Search.step(mut s: Search, store: ensi.store.Store, mut w: ensi.model.Wor
         return false
     }
     ensi.model.step(store, mut w, s.memory, mut s.cache, s.target, ids.view_of(), slots.view_of(), mut s.logits)
+    for row in 0..ids.len() {
+        ensi.talk.lean(leanings, mut s.logits[row * VOCAB..(row + 1) * VOCAB])
+    }
     let choices = s.rank()
     s.follow(choices)
     s.cache.steps < s.budget && s.beams.any({ b => !b.done })

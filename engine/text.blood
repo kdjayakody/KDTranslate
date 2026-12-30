@@ -11,10 +11,15 @@ namespace ensi.text
 pub struct Piece {
     from: u64
     to: u64
+    /// The mark its sentence ends with further on, or 0.
+    mark: u8
+    /// Whether it follows a comma, and whether a comma follows.
+    later: bool
+    open: bool
 }
 
-/// Shorter sentences are joined with the next one, for context.
-const SHORT: u64 = 24
+/// What `split` joins outside the talkative mode, for context.
+pub const SHORT: u64 = 24
 /// A sentence longer than this many characters is cut at a space.
 const LONG: u64 = 320
 
@@ -28,7 +33,8 @@ priv fn is_space(b: u8) -> bool {
 }
 
 /// Cut `text` into lines and sentences. Whitespace stays outside the pieces.
-pub fn split(text: [u8]) -> Vec<Piece> {
+/// A sentence of fewer than `short` characters is joined with the next one.
+pub fn split(text: [u8], short: u64) -> Vec<Piece> {
     let out: Vec<Piece> = []
     let from = 0u64
     let at = 0u64
@@ -38,7 +44,7 @@ pub fn split(text: [u8]) -> Vec<Piece> {
     let before_space = 0u64
     while at < text.len {
         let b = text[at]
-        if b == '\n' || b == '\r' || (chars >= SHORT && ends_sentence(text, from, at)) {
+        if b == '\n' || b == '\r' || (chars >= short && ends_sentence(text, from, at)) {
             add_piece(text, from, at, mut out)
             from = at + 1
             at = from
@@ -75,7 +81,7 @@ priv fn add_piece(text: [u8], from: u64, to: u64, mut out: Vec<Piece>) {
         end -= 1
     }
     if start < end {
-        out.push(Piece { from: start, to: end })
+        out.push(Piece { from: start, to: end, mark: 0, later: false, open: false })
     }
 }
 
@@ -234,7 +240,7 @@ priv fn joins_word(prev: u32, next: u32) -> bool {
 }
 
 /// Prepare one piece for the model.
-pub fn mask(raw: [u8], source: ensi.vocab.Vocab, target: ensi.vocab.Vocab) -> Masked {
+pub fn mask(raw: [u8], grammar: ensi.phrases.Grammar, english: bool, source: ensi.vocab.Vocab, target: ensi.vocab.Vocab) -> Masked {
     let out = Masked { text: std.Vec.with_capacity(raw.len + 16), kept: [] }
     let prev = 0u32
     let at = 0u64
@@ -265,6 +271,13 @@ pub fn mask(raw: [u8], source: ensi.vocab.Vocab, target: ensi.vocab.Vocab) -> Ma
             out.keep(raw[at..end])
             prev = 0
             at = end
+            continue
+        }
+        if english && in_range(c.code | 0x20, 'a', 'z') && grammar.town(raw, at) is .Some(town) {
+            // The model copies marks but misspells Sri Lankan names.
+            out.keep(town.name.view_of())
+            prev = 'n'
+            at += town.len
             continue
         }
         if is_odd_space(c.code) {

@@ -44,15 +44,15 @@ pub fn feed(h: u64, chunk: [u8]) -> i32 {
 }
 
 /// Start translating `text`. `width` is the number of candidates to follow:
-/// 1 is fastest, 4 is best.
+/// 1 is fastest, 4 is best. `style` is 0 for general and 1 for talkative.
 @export("ensi_begin")
-pub fn begin(h: u64, from: u32, width: u32, text: [u8]) -> i32 {
+pub fn begin(h: u64, from: u32, style: u32, width: u32, text: [u8]) -> i32 {
     std.hot.try_with_box_mut(h, { mut e: ensi.Engine =>
         let source = source_of(from)
         if !e.ready(source) {
             NOT_READY
         } else {
-            e.begin(source, std.num.clamp(width.to_u64(), 1, ensi.search.MAX_WIDTH), text)
+            e.begin(source, if style == 0 { .General } else { .Talkative }, std.num.clamp(width.to_u64(), 1, ensi.search.MAX_WIDTH), text)
             0i32
         }
     }) ?? BAD_HANDLE

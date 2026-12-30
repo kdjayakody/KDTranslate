@@ -27,11 +27,11 @@ async function feed(name) {
 }
 for (const name of ["core", "en", "si", "en_in", "si_out", "si_in", "en_out"]) await feed(name);
 
-function translate(from, width, text) {
+function translate(from, style, width, text) {
   const bytes = new TextEncoder().encode(text);
   const p = x.blood_alloc(bytes.length, 16) >>> 0;
   new Uint8Array(x.memory.buffer, p, bytes.length).set(bytes);
-  const started = x.ensi_begin(h, from, width, p, bytes.length);
+  const started = x.ensi_begin(h, from, style, width, p, bytes.length);
   x.blood_free(p, bytes.length);
   if (started !== 0) throw new Error(`begin returned ${started}`);
   for (let more = 1; more; ) more = x.ensi_step(h);
@@ -43,15 +43,16 @@ function translate(from, width, text) {
 const sinhala = /[\u0D80-\u0DFF]/;
 const latin = /[A-Za-z]/;
 let failed = false;
-for (const [from, width, text, expect] of [
-  [0, 1, "Hello, how are you today?", sinhala],
-  [0, 4, "The train to Kandy leaves at eight in the morning.", sinhala],
-  [1, 1, "ඔබට කොහොමද?", latin],
-  [1, 4, "අද කාලගුණය ඉතා හොඳයි.", latin],
+for (const [from, style, width, text, expect] of [
+  [0, 0, 1, "Hello, how are you today?", sinhala],
+  [0, 0, 4, "The train to Kandy leaves at eight in the morning.", sinhala],
+  [0, 1, 4, "Mom, I was looking for you all night.", sinhala],
+  [1, 0, 1, "ඔබට කොහොමද?", latin],
+  [1, 0, 4, "අද කාලගුණය ඉතා හොඳයි.", latin],
 ]) {
-  const result = translate(from, width, text);
+  const result = translate(from, style, width, text);
   const ok = expect.test(result);
   failed ||= !ok;
-  console.log(`${ok ? "ok" : "FAIL"} from=${from} width=${width} ${JSON.stringify(text)} -> ${JSON.stringify(result)}`);
+  console.log(`${ok ? "ok" : "FAIL"} from=${from} style=${style} width=${width} ${JSON.stringify(text)} -> ${JSON.stringify(result)}`);
 }
 process.exit(failed ? 1 : 0);

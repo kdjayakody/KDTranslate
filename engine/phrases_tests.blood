@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 KD Jayakody
+
+namespace ensi.phrases.tests
+
+priv fn say(text: str, english: bool) -> str {
+    let g = ensi.phrases.Grammar.new()
+    let out = g.translate(std.bytes.of_str(text).view_of(), english, .General)
+    match out {
+        .Some(t) => std.text.from_utf8_lossy(t.view_of())
+        .None => "-"
+    }
+}
+
+test "a sentence is put together from its parts" {
+    assert say("i need to go to toilet", true) == "මට වැසිකිළියට යන්න ඕනේ"
+    assert say("I'm going to Kandy tomorrow.", true) == "මම හෙට මහනුවරට යනවා."
+    assert say("මට වැසිකිළියට යන්න ඕනේ", false) == "I want to go to the toilet"
+}
+
+test "spelling, case and punctuation do not matter" {
+    assert say("PLEASE,  dont  go!!", true) == "කරුණාකර යන්න එපා!!"
+    assert say("Im sorry 🙏", true) == "මට සමාවෙන්න 🙏"
+    assert say("how are you", true) == "ඔයාට කොහොමද?"
+    assert say("how are you?", true) == "ඔයාට කොහොමද?"
+    assert say("ඔබට කොහොමද ?", false) == "How are you?"
+}
+
+test "several sentences all have to be known" {
+    assert say("Hello, how are you?", true) == "ආයුබෝවන්, ඔයාට කොහොමද?"
+    assert say("Hello, the parliament passed the bill.", true) == "-"
+    assert say("", true) == "-"
+    assert say("...", true) == "-"
+}
+
+test "spoken questions are read in either order" {
+    assert say("ඔයා එන්නේ කවද්ද", false) == "When are you coming?"
+    assert say("ඔයා කවදාද එන්නේ?", false) == "When are you coming?"
+    assert say("හෙට එන්න පුළුවන්ද", false) == "Can you come tomorrow?"
+}
+
+test "words the model gets wrong are corrected only when they were meant" {
+    let g = ensi.phrases.Grammar.new()
+    let text = std.bytes.of_str("ටොයිලට් වෙත යනවා")
+    let fixed = std.bytes.of_str("වැසිකිළියට යනවා")
+    assert g.correct(text.view_of(), b"He goes to the toilet") == fixed
+    assert g.correct(text.view_of(), b"He goes to the shop") == text
+}
+
+test "towns are found as whole words" {
+    let g = ensi.phrases.Grammar.new()
+    assert g.town(b"in Kandy.", 3) is .Some(_)
+    assert g.town(b"Sri Lankan food", 0) is .None
+}

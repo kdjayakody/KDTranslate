@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 KD Jayakody
+
+namespace ensi.talk.tests
+
+/// The pieces of `text`, with the mark each one borrows.
+priv fn clauses(text: str) -> Vec<str> {
+    let bytes = std.bytes.of_str(text)
+    let out: Vec<str> = []
+    for p in ensi.talk.split(ensi.phrases.Grammar.new(), bytes.view_of(), true) {
+        let clause = bytes[p.from..p.to].to_vec()
+        if p.mark != 0 {
+            clause.push('+')
+            clause.push(p.mark)
+        }
+        out.push(std.text.from_utf8_lossy(clause.view_of()))
+    }
+    out
+}
+
+priv fn say(text: str, english: bool, style: ensi.Style) -> str {
+    let g = ensi.phrases.Grammar.new()
+    match g.translate(std.bytes.of_str(text).view_of(), english, style) {
+        .Some(t) => std.text.from_utf8_lossy(t.view_of())
+        .None => "-"
+    }
+}
+
+test "what is said on its own is translated on its own" {
+    assert clauses("Yeah, the parliament passed it.") == ["Yeah", "the parliament passed it."]
+    assert clauses("Did they pass the bill, sir?") == ["Did they pass the bill+?", "sir?"]
+    assert clauses("They passed the bill, right?") == ["They passed the bill", "right?"]
+    assert clauses("The old man, who was tired, slept.") == ["The old man, who was tired", "slept."]
+    assert clauses("Hello, how are you?") == ["Hello, how are you?"]
+}
+
+test "phrases of the talkative mode stay out of the general one" {
+    assert say("Leave me alone!", true, .Talkative) == "මට පාඩුවේ ඉන්න දෙන්න!"
+    assert say("උඹට පිස්සුද?", false, .Talkative) == "Are you crazy?"
+    assert say("Are you out of your mind?", true, .General) == "-"
+}
+
+test "a word after a comma loses its capital, a name does not" {
+    assert say("ඔව්, එයාව මරන්න", false, .Talkative) == "Yes, kill him"
+    assert say("ඔව්, මම දන්නවා", false, .Talkative) == "Yes, I know"
+}
+
+test "leanings match the start, the whole or the end of a piece" {
+    let v = ensi.vocab.Vocab.new()
+    for i in 0..ensi.vocab.RESERVED {
+        v.add(std.bytes.of_str("<r$i>").view_of(), 0.0)
+    }
+    for piece in ["▁abc", "abc", "▁ab", "xyz"] {
+        v.add(std.bytes.of_str(piece).view_of(), -1.0)
+    }
+    v.finish()
+    let found: Vec<(u32, f32)> = []
+    for l in ensi.talk.leanings(v, "-4_ab\n+1_ab.\n+2*yz\n") {
+        found.push((l.token - ensi.vocab.RESERVED, l.by))
+    }
+    assert found == [(0, -4.0), (2, -3.0), (3, 2.0)]
+}

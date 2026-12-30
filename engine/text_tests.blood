@@ -6,7 +6,7 @@ namespace ensi.text.tests
 priv fn pieces(text: str) -> Vec<str> {
     let bytes = std.bytes.of_str(text)
     let out: Vec<str> = []
-    for p in ensi.text.split(bytes.view_of()) {
+    for p in ensi.text.split(bytes.view_of(), ensi.text.SHORT) {
         out.push(std.text.from_utf8_lossy(bytes[p.from..p.to]))
     }
     out
@@ -25,7 +25,7 @@ priv fn vocab(letters: str) -> ensi.vocab.Vocab {
 
 /// The text the model sees, and what comes back when it copies that text.
 priv fn both(text: str) -> (str, str) {
-    let m = ensi.text.mask(std.bytes.of_str(text).view_of(), vocab("අම්මා«é"), vocab("«"))
+    let m = ensi.text.mask(std.bytes.of_str(text).view_of(), ensi.phrases.Grammar.new(), false, vocab("අම්මා«é"), vocab("«"))
     let back: Vec<u8> = []
     ensi.text.unmask(m.text.view_of(), m.kept, mut back)
     (std.text.from_utf8_lossy(m.text.view_of()), std.text.from_utf8_lossy(back.view_of()))
