@@ -39,3 +39,9 @@ jobs:
         run: |
           node --check web/worker.js
           node --check scripts/smoke.mjs
+      - name: Install browser test dependencies
+        run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Test the page
+        run: npm run test:browser

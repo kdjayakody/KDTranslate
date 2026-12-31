@@ -45,6 +45,17 @@ node scripts/smoke.mjs web                  # Node 22+: translates in both direc
 
 If you change the engine, commit the rebuilt `web/ensi.wasm` together with the source change.
 
+## Test the page in Chromium
+
+With Node 22+, install the browser test dependencies and Chromium, then run the
+page test:
+
+```sh
+npm ci
+npx playwright install chromium
+npm run test:browser
+```
+
 ## Project layout
 
 - `engine/`: the translation engine in Blood (kernels, model reader, transformer, search, tokenizer, text handling, WebAssembly exports)
@@ -93,6 +104,7 @@ Smaller first steps are welcome too, for example making `Owner` data-driven, or 
 - [ ] `./build.sh` succeeds if the engine changed, and the rebuilt `web/ensi.wasm` is committed
 - [ ] `blood test`, `blood check` and `blood lint` pass
 - [ ] `node scripts/smoke.mjs web` passes
+- [ ] `npm run test:browser` passes
 - [ ] The page still translates in both directions
 - [ ] Text still stays on the user's device (no uploads, no translation APIs)
 - [ ] Model attribution to tinytranslate is kept
