@@ -58,6 +58,7 @@ Treat the result as a first draft. In a test on 38 film lines the engine had not
 | `web/subtitles.js` | Reads and writes subtitle files |
 | `web/index.html` | The page |
 | `web/models/` | Model packs from [tinytranslate](https://github.com/dkaraush/tinytranslate) |
+| [`docs/pack-format.md`](./docs/pack-format.md) | `TTPACK03` model pack binary format, tensor names, and per-direction packs |
 | `scripts/smoke.mjs` | Loads the engine in Node and checks both directions translate |
 
 Each keystroke starts a quick pass (greedy). After a short pause a careful pass (beam 4) replaces it. A new keystroke cancels either one.
