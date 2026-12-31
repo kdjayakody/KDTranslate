@@ -47,6 +47,7 @@
   .bar { display: flex; align-items: center; justify-content: space-between; min-height: 44px; color: var(--soft); }
   .bar b { color: var(--accent); font-weight: 600; }
   .text { flex: 1; margin: 8px 0 0; font-size: 1.4rem; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .text, #cues li > div { text-align: start; }
   textarea.text { width: 100%; resize: none; border: 0; padding: 0; outline: 0; background: none; color: inherit; font-family: inherit; }
   section:has(textarea:focus) .bar b { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }
   ::placeholder { color: var(--soft); opacity: 1; }
@@ -126,10 +127,19 @@ function say(text, bad = false) {
   status.classList.toggle("bad", bad);
 }
 
+function applyLanguage(element, { code }) {
+  element.lang = code;
+  const locale = new Intl.Locale(code);
+  element.dir = locale.getTextInfo?.().direction ?? locale.textInfo?.direction
+    ?? (/^(Arab|Hebr|Thaa|Nkoo|Adlm|Rohg|Syrc)$/.test(locale.maximize().script) ? "rtl" : "ltr");
+}
+
 function show() {
   const a = LANG[from], b = LANG[1 - from];
-  $("from-name").textContent = a.name; $("from-name").lang = input.lang = a.code;
-  $("to-name").textContent = b.name; $("to-name").lang = output.lang = b.code;
+  $("from-name").textContent = a.name; $("from-name").lang = a.code;
+  applyLanguage(input, a);
+  $("to-name").textContent = b.name; $("to-name").lang = b.code;
+  applyLanguage(output, b);
   input.placeholder = a.hint;
   localStorage.setItem("from", from);
   document.querySelector(`[name=style][value="${style}"]`).checked = true;
@@ -204,8 +214,8 @@ function translateFilm() {
     const li = document.createElement("li"), time = document.createElement("time");
     const source = document.createElement("div"), target = document.createElement("div");
     time.textContent = cue.time.replace(/[.,]\d+$/, "");
-    source.textContent = cue.source; source.lang = LANG[from].code;
-    target.lang = LANG[1 - from].code;
+    source.textContent = cue.source; applyLanguage(source, LANG[from]);
+    applyLanguage(target, LANG[1 - from]);
     cue.edited = undefined;
     target.oninput = () => { cue.edited = target.innerText.replace(/\n+$/, ""); film.unsaved = true; };
     cue.cell = target;
