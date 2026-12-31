@@ -30,6 +30,7 @@ pub const DEC_SHARED: u64 = 5
 pub enum Owner {
     English
     Sinhala
+    Hindi
     Shared
 }
 
@@ -37,7 +38,8 @@ pub fn Owner.index(o: Owner) -> u64 {
     match o {
         .English => 0
         .Sinhala => 1
-        .Shared => 2
+        .Hindi => 2
+        .Shared => 3
     }
 }
 
@@ -112,7 +114,7 @@ const ROWS: u64 = 23
 /// Every weight and vocabulary the engine has loaded.
 pub struct Store {
     mats: Vec<ensi.kernels.Mat>
-    /// English, then Sinhala.
+   /// English, Sinhala, then Hindi.
     vocabs: Vec<ensi.vocab.Vocab>
     /// Bit per loaded pack, see `Reader.pack`.
     loaded: u32
@@ -120,8 +122,12 @@ pub struct Store {
 
 pub fn Store.new() -> Store {
     Store {
-        mats: std.Vec.from_fn(3 * ROWS * PARTS, { _ => ensi.kernels.Mat.empty() })
-        vocabs: [ensi.vocab.Vocab.new(), ensi.vocab.Vocab.new()]
+        mats: std.Vec.from_fn(4 * ROWS * PARTS, { _ => ensi.kernels.Mat.empty() })
+        vocabs: [
+            ensi.vocab.Vocab.new(),
+            ensi.vocab.Vocab.new(),
+            ensi.vocab.Vocab.new()
+        ]
         loaded: 0
     }
 }
@@ -162,7 +168,7 @@ priv fn bit(kind: u32, owner: Owner) -> u32 {
     if kind == 1 {
         1
     } else {
-        1u32 << ((kind - 2) * 2 + owner.index().to_u32() + 1)
+        1u32 << ((kind - 2) * 3 + owner.index().to_u32() + 1)
     }
 }
 
@@ -259,12 +265,14 @@ priv fn Reader.header(mut r: Reader, mut store: Store, at: u64) -> u64 fails { B
     if b.len < p + 48 {
         return 0
     }
-    let owner: Owner = if kind == 1 {
+        let owner: Owner = if kind == 1 {
         .Shared
     } else if ensi.utf8.has(b, 11, b"en") {
         .English
     } else if ensi.utf8.has(b, 11, b"si") {
         .Sinhala
+    } else if ensi.utf8.has(b, 11, b"hi") {
+        .Hindi
     } else {
         fail BadPack { record: 0 }
     }

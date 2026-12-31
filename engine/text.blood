@@ -95,7 +95,7 @@ priv fn ends_sentence(text: [u8], from: u64, at: u64) -> bool {
     while i > from {
         let start = ensi.utf8.before(text, i)
         let c = ensi.utf8.at(text, start).code
-        if c == '!' || c == '?' || c == 0x2026 {
+        if c == '!' || c == '?' || c == 0x2026 || c == 0x0964 || c == 0x0965 {
             return true
         }
         if c == '.' {

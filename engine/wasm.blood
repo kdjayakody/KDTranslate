@@ -3,21 +3,43 @@
 
 namespace ensi.wasm
 
-// Exports for JavaScript. `h` is the handle from `ensi_new`; `from` is 0 for
-// English to Sinhala and 1 for Sinhala to English.
+// Translation directions:
+// 0 - English to Sinhala
+// 1 - Sinhala to English
+// 2 - English to Hindi
+// 3 - Hindi to English
 
 const BAD_HANDLE: i32 = -1
 const BAD_PACK: i32 = -2
 const NOT_READY: i32 = -3
 
+/// Resolve the source language.
 priv fn source_of(from: u32) -> ensi.store.Owner {
-    if from == 0 { .English } else { .Sinhala }
+    if from == 1 {
+        .Sinhala
+    } else if from == 3 {
+        .Hindi
+    } else {
+        .English
+    }
+}
+
+/// Resolve the target language.
+priv fn target_of(from: u32) -> ensi.store.Owner {
+    if from == 0 {
+        .Sinhala
+    } else if from == 2 {
+        .Hindi
+    } else {
+        .English
+    }
 }
 
 /// Make an engine. Returns 0 when memory runs out.
 @export("ensi_new")
 pub fn new() -> u64 {
     let made = std.hot.try_box_new(move ensi.Engine.new())
+
     match move made {
         .Ok(h) => h
         .Err(_) => 0
@@ -30,49 +52,77 @@ pub fn free(h: u64) -> bool {
     std.hot.try_box_drop<ensi.Engine>(h)
 }
 
-/// Read the next bytes of an unpacked model pack. Returns 1 when that pack is
-/// complete, 0 when it wants more. A chunk must not run into the next pack.
+/// Read the next bytes of an unpacked model pack.
+/// Returns 1 when the pack is complete.
 @export("ensi_feed")
 pub fn feed(h: u64, chunk: [u8]) -> i32 {
     std.hot.try_with_box_mut(h, { mut e: ensi.Engine =>
         try {
-            if e.reader.feed(mut e.store, chunk)? { 1i32 } else { 0i32 }
+            if e.reader.feed(mut e.store, chunk)? {
+                1i32
+            } else {
+                0i32
+            }
         } catch {
             ensi.store.BadPack { .. } => BAD_PACK
         }
     }) ?? BAD_HANDLE
 }
 
-/// Start translating `text`. `width` is the number of candidates to follow:
-/// 1 is fastest, 4 is best. `style` is 0 for general and 1 for talkative.
+/// Start translating text using the selected language pair.
 @export("ensi_begin")
 pub fn begin(h: u64, from: u32, style: u32, width: u32, text: [u8]) -> i32 {
     std.hot.try_with_box_mut(h, { mut e: ensi.Engine =>
         let source = source_of(from)
-        if !e.ready(source) {
+        let target = target_of(from)
+
+        if from > 3 || !e.ready(source, target) {
             NOT_READY
         } else {
-            e.begin(source, if style == 0 { .General } else { .Talkative }, std.num.clamp(width.to_u64(), 1, ensi.search.MAX_WIDTH), text)
+            e.begin(
+                source,
+                target,
+                if style == 0 || from >= 2 {
+                    .General
+                } else {
+                    .Talkative
+                },
+                std.num.clamp(width.to_u64(), 1, ensi.search.MAX_WIDTH),
+                text
+            )
+
             0i32
         }
     }) ?? BAD_HANDLE
 }
 
-/// Do about one token of work. Returns 1 while there is more to do.
+/// Do about one token of work.
+/// Returns 1 while there is more to do.
 @export("ensi_step")
 pub fn step(h: u64) -> i32 {
     std.hot.try_with_box_mut(h, { mut e: ensi.Engine =>
-        if e.step() { 1i32 } else { 0i32 }
+        if e.step() {
+            1i32
+        } else {
+            0i32
+        }
     }) ?? BAD_HANDLE
 }
 
-/// Copy the translation so far into `out`. Returns its whole length, which
-/// may be more than fits.
+/// Copy the translation so far into the output buffer.
 @export("ensi_output")
 pub fn output(h: u64, mut out: [u8]) -> i32 {
-    let text = std.hot.try_with_box(h, { e: ensi.Engine => e.output() })
-    let .Some(t) = text else { return BAD_HANDLE }
+    let text = std.hot.try_with_box(h, { e: ensi.Engine =>
+        e.output()
+    })
+
+    let .Some(t) = text else {
+        return BAD_HANDLE
+    }
+
     let n = std.num.min(t.len(), out.len)
+
     let _ = std.slice.copy_from(mut out[0..n], t[0..n])
+
     t.len().to_i32()
 }

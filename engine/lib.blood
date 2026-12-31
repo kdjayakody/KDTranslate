@@ -24,6 +24,7 @@ pub enum Style {
 /// What the engine is translating right now.
 priv struct Job {
     source: ensi.store.Owner
+    target: ensi.store.Owner
     style: Style
     width: u64
     text: Vec<u8>
@@ -45,13 +46,13 @@ pub struct Engine {
     said: Vec<u8>
     contracted: Vec<u8>
     job: Job
-    /// Finished pieces by direction and source text, so that an edit only
-    /// costs the sentence it touches.
+    /// Finished pieces by direction and source text.
     cache: Map<Vec<u8>, Done>
 }
 
 /// Pieces remembered before the cache starts over.
 const CACHE_LIMIT: u64 = 1024
+
 /// Source tokens the encoder was trained on, without BOS and EOS.
 const MAX_SOURCE: u64 = 480
 
@@ -64,30 +65,49 @@ pub fn Engine.new() -> Engine {
         leanings: []
         said: std.bytes.of_str(ensi.talk.data.SAID)
         contracted: std.bytes.of_str(ensi.talk.data.CONTRACTED)
-        job: Job { source: .English, style: .General, width: 1, text: [], pieces: [], at: 0, search: .None, kept: [] }
+        job: Job {
+            source: .English
+            target: .Sinhala
+            style: .General
+            width: 1
+            text: []
+            pieces: []
+            at: 0
+            search: .None
+            kept: []
+        }
         cache: []
     }
 }
 
-priv fn other(o: ensi.store.Owner) -> ensi.store.Owner {
-    if o == .English { .Sinhala } else { .English }
-}
-
-/// Whether the packs for translating from `source` are in.
-pub fn Engine.ready(e: Engine, source: ensi.store.Owner) -> bool {
-    let need = ensi.store.needed(source, other(source))
+/// Check the packs needed for this language pair.
+pub fn Engine.ready(e: Engine, source: ensi.store.Owner, target: ensi.store.Owner) -> bool {
+    let need = ensi.store.needed(source, target)
     e.store.loaded & need == need
 }
 
-/// Plan the translation of `text`, dropping whatever was in progress.
-pub fn Engine.begin(mut e: Engine, source: ensi.store.Owner, style: Style, width: u64, text: [u8]) {
-    if style == .Talkative && source == .English && e.leanings.is_empty() {
+/// Plan the translation of text.
+pub fn Engine.begin(mut e: Engine, source: ensi.store.Owner, target: ensi.store.Owner, style: Style, width: u64, text: [u8]) {
+    let mode: Style = if source == .Hindi || target == .Hindi {
+        .General
+    } else {
+        style
+    }
+
+    if mode == .Talkative && target == .Sinhala && e.leanings.is_empty() {
         e.leanings = ensi.talk.leanings(e.store.vocabs[ensi.store.Owner.Sinhala.index()], ensi.talk.data.SINHALA)
     }
-    let pieces = if style == .Talkative { ensi.talk.split(e.grammar, text, source == .English) } else { ensi.text.split(text, ensi.text.SHORT) }
+
+    let pieces = if mode == .Talkative {
+        ensi.talk.split(e.grammar, text, source == .English)
+    } else {
+        ensi.text.split(text, ensi.text.SHORT)
+    }
+
     e.job = Job {
         source: source
-        style: style
+        target: target
+        style: mode
         width: width
         text: text.to_vec()
         pieces: pieces
@@ -97,29 +117,40 @@ pub fn Engine.begin(mut e: Engine, source: ensi.store.Owner, style: Style, width
     }
 }
 
+/// Cache translations separately for each language pair.
 priv fn Job.key(j: Job, i: u64) -> Vec<u8> {
     let p = j.pieces[i]
-    let key: Vec<u8> = std.Vec.with_capacity(p.to - p.from + 4)
-    key.push(if j.source == .English { 'e' } else { 's' })
+    let key: Vec<u8> = std.Vec.with_capacity(p.to - p.from + 5)
+
+    key.push(if j.source == .English { 'e' } else if j.source == .Hindi { 'h' } else { 's' })
+    key.push(if j.target == .English { 'e' } else if j.target == .Hindi { 'h' } else { 's' })
     key.push(if j.style == .Talkative { 't' } else { 'g' })
     key.push(p.mark)
     key.push(if p.later { 1 } else { 0 } + if p.open { 2 } else { 0 })
     key.push_bytes(j.text[p.from..p.to])
+
     key
 }
 
-/// Do a little work: read one piece, or write one token. Returns whether
-/// there is more to do.
+/// Do a little work: read one piece, or write one token.
+/// Returns whether there is more to do.
 pub fn Engine.step(mut e: Engine) -> bool {
-    let .Some(search) = e.job.search.take() else { return e.next_piece() }
+    let .Some(search) = e.job.search.take() else {
+        return e.next_piece()
+    }
+
     let leans = e.job.style == .Talkative && e.job.source == .English
     let count = if leans { e.leanings.len() } else { 0 }
+
     let running = search.step(e.store, mut e.work, e.leanings[0..count])
+
     e.job.search = .Some(search)
+
     if !running {
         let text = e.partial()
         e.finish(text, e.job.width)
     }
+
     running || e.job.at < e.job.pieces.len()
 }
 
@@ -128,37 +159,58 @@ priv fn Engine.next_piece(mut e: Engine) -> bool {
     while e.job.at < e.job.pieces.len() {
         let p = e.job.pieces[e.job.at]
         let raw = e.job.text[p.from..p.to].to_vec()
+
         if !ensi.text.has_letters(raw.view_of()) {
             e.finish(raw, ensi.search.MAX_WIDTH)
             continue
         }
+
         if e.cache.get_view(e.job.key(e.job.at)) is .Some(d) && d.width >= e.job.width {
             e.job.at += 1
             continue
         }
+
         if p.mark != 0 {
             raw.push(p.mark)
         }
+
         let source = e.job.source
-        let target = other(source)
-        let known = if p.later { e.grammar.clause(raw.view_of(), source == .English, e.job.style) } else { e.grammar.translate(raw.view_of(), source == .English, e.job.style) }
+        let target = e.job.target
+
+        // The built-in grammar only supports English and Sinhala.
+        let known: Option<Vec<u8>> = if source == .Hindi || target == .Hindi {
+            .None
+        } else if p.later {
+            e.grammar.clause(raw.view_of(), source == .English, e.job.style)
+        } else {
+            e.grammar.translate(raw.view_of(), source == .English, e.job.style)
+        }
+
         if known is .Some(text) {
-            // Nothing left to refine.
             e.finish(text, ensi.search.MAX_WIDTH)
             continue
         }
+
         if source == .Sinhala {
             raw = e.grammar.to_written(raw.view_of())
         }
-        let masked = ensi.text.mask(raw.view_of(), e.grammar, source == .English, e.store.vocabs[source.index()], e.store.vocabs[target.index()])
+
+        let masked = ensi.text.mask(raw.view_of(), e.grammar, source == .English && target == .Sinhala, e.store.vocabs[source.index()], e.store.vocabs[target.index()])
+
         let ids: Vec<u32> = [ensi.vocab.BOS]
+
         e.store.vocabs[source.index()].encode(masked.text.view_of(), mut ids)
+
         ids.truncate(MAX_SOURCE + 1)
         ids.push(ensi.vocab.EOS)
+
         e.job.search = .Some(ensi.search.Search.start(e.store, mut e.work, source, target, ids.view_of(), e.job.width))
+
         e.job.kept = masked.kept
+
         return true
     }
+
     false
 }
 
@@ -167,8 +219,14 @@ priv fn Engine.finish(mut e: Engine, move text: Vec<u8>, width: u64) {
     if e.cache.len() >= CACHE_LIMIT {
         e.cache.clear()
     }
+
     let fitted = ensi.talk.fit(e.job.pieces[e.job.at], move text)
-    e.cache.insert(e.job.key(e.job.at), Done { width: width, text: fitted })
+
+    e.cache.insert(e.job.key(e.job.at), Done {
+        width: width
+        text: fitted
+    })
+
     e.job.search = .None
     e.job.at += 1
 }
@@ -176,43 +234,59 @@ priv fn Engine.finish(mut e: Engine, move text: Vec<u8>, width: u64) {
 /// The piece in progress, as far as it is written.
 priv fn Engine.partial(e: Engine) -> Vec<u8> {
     let out: Vec<u8> = []
+
     if e.job.search is .Some(s) {
-        let raw = e.store.vocabs[other(e.job.source).index()].decode(s.best())
-        if e.job.source == .English {
+        let raw = e.store.vocabs[e.job.target.index()].decode(s.best())
+
+        if e.job.target == .Sinhala {
             let p = e.job.pieces[e.job.at]
             raw = e.grammar.correct(raw.view_of(), e.job.text[p.from..p.to])
         }
+
         if e.job.style == .Talkative {
-            let table = if e.job.source == .English { e.said.view_of() } else { e.contracted.view_of() }
+            let table = if e.job.source == .English {
+                e.said.view_of()
+            } else {
+                e.contracted.view_of()
+            }
+
             // Twice, since one change can complete a longer entry.
             raw = ensi.phrases.swap_words(raw.view_of(), table)
             raw = ensi.phrases.swap_words(raw.view_of(), table)
         }
+
         ensi.text.unmask(raw.view_of(), e.job.kept, mut out)
     }
+
     out
 }
 
-/// The translation so far. A piece that is being refined keeps its earlier
-/// translation until the better one is complete.
+/// The translation so far.
 pub fn Engine.output(e: Engine) -> Vec<u8> {
     let out: Vec<u8> = []
     let from = 0u64
+
     for i in 0..e.job.pieces.len() {
         let p = e.job.pieces[i]
         let known = e.cache.get_view(e.job.key(i))
+
         if known is .None && i > e.job.at {
             break
         }
+
         out.push_bytes(e.job.text[from..p.from])
+
         match known {
             .Some(d) => out.push_bytes(d.text.view_of())
             .None => out.push_bytes(e.partial().view_of())
         }
+
         from = p.to
+
         if i + 1 == e.job.pieces.len() {
             out.push_bytes(e.job.text[from..e.job.text.len()])
         }
     }
+
     out
 }
