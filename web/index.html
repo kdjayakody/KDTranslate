@@ -87,7 +87,7 @@
   </fieldset>
   <button id="open" type="button">Subtitles</button>
   <input id="file" type="file" accept=".srt,.vtt" aria-label="Subtitle file" hidden>
-  <button id="swap" type="button">Swap languages</button>
+  <button id="swap" type="button" title="Swap languages (Alt+Shift+S)" aria-keyshortcuts="Alt+Shift+S">Swap languages</button>
 </header>
 <div id="film" hidden>
   <div class="bar"><span id="film-name"></span><button id="close" type="button">Close</button><button id="download" type="button">Download</button></div>
@@ -95,11 +95,11 @@
 </div>
 <main>
   <section>
-    <div class="bar"><b id="from-name"></b><button id="clear" type="button" hidden>Clear</button></div>
+    <div class="bar"><b id="from-name"></b><button id="clear" type="button" title="Clear input (Alt+Shift+X)" aria-keyshortcuts="Alt+Shift+X" hidden>Clear</button></div>
     <textarea id="input" class="text" autofocus spellcheck="false" aria-labelledby="from-name"></textarea>
   </section>
   <section>
-    <div class="bar"><b id="to-name"></b><button id="copy" type="button" hidden>Copy</button></div>
+    <div class="bar"><b id="to-name"></b><button id="copy" type="button" title="Copy translation (Alt+Shift+C)" aria-keyshortcuts="Alt+Shift+C" hidden>Copy</button></div>
     <div id="output" class="text" role="status" aria-labelledby="to-name"></div>
   </section>
 </main>
@@ -107,7 +107,7 @@
   <div id="status"></div>
   <progress id="progress" max="1" value="0" aria-label="Model download" hidden></progress>
   <button id="retry" type="button" hidden>Try again</button>
-  <div>Your text stays on this device. Machine translation makes mistakes, so check anything important.</div>
+  <div>Your text stays on this device. Machine translation makes mistakes, so check anything important. · Shortcuts: Alt+Shift+S swap, Alt+Shift+X clear, Alt+Shift+C copy</div>
 </footer>
 <script type="module">
 import { decode, parse, plan, place, cueText, format } from "./subtitles.js";
@@ -333,6 +333,20 @@ $("copy").onclick = async () => {
   catch { $("copy").textContent = "Copy failed"; }
   setTimeout(() => { $("copy").textContent = "Copy"; }, 1200);
 };
+addEventListener("keydown", (e) => {
+  if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || e.repeat) return;
+  const key = e.key.toLowerCase();
+  if (key === "s") {
+    e.preventDefault();
+    $("swap").click();
+  } else if (key === "x" && !film && !$("clear").hidden) {
+    e.preventDefault();
+    $("clear").click();
+  } else if (key === "c" && !film && !$("copy").hidden) {
+    e.preventDefault();
+    $("copy").click();
+  }
+});
 
 say("Loading the model…");
 setDirection(from);
