@@ -46,6 +46,7 @@
   section + section { border-left: 1px solid var(--line); }
   .bar { display: flex; align-items: center; justify-content: space-between; min-height: 44px; color: var(--soft); }
   .bar b { color: var(--accent); font-weight: 600; }
+  .hint { color: var(--soft); font-size: .85rem; margin-top: 8px; font-variant-numeric: tabular-nums; min-height: 1.4em; }
   .text { flex: 1; margin: 8px 0 0; font-size: 1.4rem; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; }
   textarea.text { width: 100%; resize: none; border: 0; padding: 0; outline: 0; background: none; color: inherit; font-family: inherit; }
   section:has(textarea:focus) .bar b { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }
@@ -97,6 +98,7 @@
   <section>
     <div class="bar"><b id="from-name"></b><button id="clear" type="button" hidden>Clear</button></div>
     <textarea id="input" class="text" autofocus spellcheck="false" aria-labelledby="from-name"></textarea>
+    <div id="char-count" class="hint">0 characters</div>
   </section>
   <section>
     <div class="bar"><b id="to-name"></b><button id="copy" type="button" hidden>Copy</button></div>
@@ -158,8 +160,19 @@ function setDirection(next) {
   if (!ready[from]) worker.postMessage({ type: "load", from });
 }
 
+const graphemeSegmenter = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
+const charCount = (text) => {
+  if (!text) return 0;
+  if (!graphemeSegmenter) return [...text].length;
+  let n = 0;
+  for (const _ of graphemeSegmenter.segment(text)) n++;
+  return n;
+};
+
 function translate() {
   const text = input.value;
+  const n = charCount(text);
+  $("char-count").textContent = `${count(n)} ${n === 1 ? "character" : "characters"}`;
   $("clear").hidden = !text;
   // Writing the other script switches the direction.
   if (languageOf(text) !== from) setDirection(languageOf(text));
