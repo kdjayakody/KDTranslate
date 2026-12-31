@@ -63,6 +63,8 @@
   #cues [contenteditable] { border-radius: 4px; }
   body.drop main, body.drop #film { border-color: var(--accent); outline: 2px dashed var(--accent); }
   footer { color: var(--soft); font-size: .9rem; display: grid; gap: 8px; }
+  .cache-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  button.quiet { min-height: 32px; padding: 4px 10px; font-size: .85rem; }
   #status { min-height: 1.5em; font-variant-numeric: tabular-nums; }
   #status.bad { color: var(--bad); }
   progress { width: 100%; height: 6px; accent-color: var(--accent); }
@@ -108,6 +110,7 @@
   <progress id="progress" max="1" value="0" aria-label="Model download" hidden></progress>
   <button id="retry" type="button" hidden>Try again</button>
   <div>Your text stays on this device. Machine translation makes mistakes, so check anything important.</div>
+  <div id="cache-row" class="cache-row" hidden><span id="cache-info"></span><button id="clear-cache" class="quiet" type="button" hidden>Clear saved models</button></div>
 </footer>
 <script type="module">
 import { decode, parse, plan, place, cueText, format } from "./subtitles.js";
@@ -283,6 +286,8 @@ worker.onmessage = ({ data }) => {
   } else if (data.type === "ready") {
     ready[data.from] = true;
     if (data.from === from) { $("progress").hidden = true; say(film ? "Translating…" : "Ready."); }
+    refreshCacheInfo();
+    setTimeout(refreshCacheInfo, 800);
     // Then prepare the other direction, which is a much smaller download.
     if (!ready[1 - data.from]) worker.postMessage({ type: "load", from: 1 - data.from });
   } else if (data.type === "output" && data.id === id) {
@@ -334,8 +339,49 @@ $("copy").onclick = async () => {
   setTimeout(() => { $("copy").textContent = "Copy"; }, 1200);
 };
 
+const CACHE_NAME = "ensi-models-1";
+async function refreshCacheInfo() {
+  if (!self.caches) {
+    $("cache-info").textContent = "Saved model storage is unavailable in this browser.";
+    $("cache-row").hidden = false;
+    return;
+  }
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    const keys = await cache.keys();
+    let total = 0;
+    for (const req of keys) {
+      const res = await cache.match(req);
+      if (res) total += (await res.blob()).size;
+    }
+    $("cache-row").hidden = false;
+    if (keys.length === 0) {
+      $("cache-info").textContent = "Saved models: none";
+      $("clear-cache").hidden = true;
+    } else {
+      const mb = total >= 1e6 ? `${(total / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(total / 1e3))} KB`;
+      $("cache-info").textContent = `Saved models: ${mb} (${keys.length} ${keys.length === 1 ? "file" : "files"})`;
+      $("clear-cache").hidden = false;
+    }
+  } catch {
+    $("cache-info").textContent = "Saved model storage is unavailable.";
+    $("cache-row").hidden = false;
+    $("clear-cache").hidden = true;
+  }
+}
+$("clear-cache").onclick = async () => {
+  try {
+    if (!self.caches || !(await caches.delete(CACHE_NAME))) throw new Error("Cache Storage unavailable.");
+    $("cache-info").textContent = "Saved models cleared. The next visit will download them again.";
+    $("clear-cache").hidden = true;
+  } catch {
+    $("cache-info").textContent = "Could not clear saved models. Please try again.";
+  }
+};
+
 say("Loading the model…");
 setDirection(from);
+refreshCacheInfo();
 </script>
 </body>
 </html>
