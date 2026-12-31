@@ -25,7 +25,7 @@ async function feed(name) {
   }
   if (state !== 1) throw new Error(`${name}: feed returned ${state}`);
 }
-for (const name of ["core", "en", "si", "en_in", "si_out", "si_in", "en_out"]) await feed(name);
+for (const name of ["core", "en", "si", "en_in", "si_out", "si_in", "en_out", "hi", "hi_in", "hi_out"]) await feed(name);
 
 function translate(from, style, width, text) {
   const bytes = new TextEncoder().encode(text);
@@ -43,7 +43,14 @@ function translate(from, style, width, text) {
 const sinhala = /[\u0D80-\u0DFF]/;
 const latin = /[A-Za-z]/;
 let failed = false;
+const hindi = /[\u0900-\u097F]/;
 for (const [from, style, width, text, expect] of [
+  [2, 0, 4, "Hello, how are you?", hindi],
+  [2, 0, 4, "I love India.", hindi],
+  [2, 0, 4, "The weather is very good today.", hindi],
+  [3, 0, 4, "आप कैसे हैं?", latin],
+  [3, 0, 4, "मुझे भारत से प्यार है।", latin],
+  [3, 0, 4, "आज मौसम बहुत अच्छा है।", latin],
   [0, 0, 1, "Hello, how are you today?", sinhala],
   [0, 0, 4, "The train to Kandy leaves at eight in the morning.", sinhala],
   [0, 1, 4, "Mom, I was looking for you all night.", sinhala],
@@ -51,7 +58,7 @@ for (const [from, style, width, text, expect] of [
   [1, 0, 4, "අද කාලගුණය ඉතා හොඳයි.", latin],
 ]) {
   const result = translate(from, style, width, text);
-  const ok = expect.test(result);
+  const ok = expect.test(result) && (from < 2 || !sinhala.test(result));
   failed ||= !ok;
   console.log(`${ok ? "ok" : "FAIL"} from=${from} style=${style} width=${width} ${JSON.stringify(text)} -> ${JSON.stringify(result)}`);
 }

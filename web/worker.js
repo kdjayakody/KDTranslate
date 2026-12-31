@@ -10,11 +10,27 @@
 // out: { type: "progress", from, loaded, total }, { type: "ready", from },
 //      { type: "output", id, text, stage, ms }, { type: "error", message },
 //      { type: "units", id, at, texts }   the translations from number `at` on
-// `from` is 0 for English to Sinhala and 1 for Sinhala to English. `style` is
+// Directions: 0 en-si, 1 si-en, 2 en-hi, 3 hi-en. `style` is
 // 0 for general and 1 for talkative.
 
-const SIZES = { core: 25417297, en: 3379341, en_in: 7045355, en_out: 7479962, si: 3400159, si_in: 6970604, si_out: 7396488 };
-const NEEDS = [["core", "en", "si", "en_in", "si_out"], ["core", "en", "si", "si_in", "en_out"]];
+const SIZES = {
+  core: 25417297,
+  en: 3379341,
+  en_in: 7045355,
+  en_out: 7479962,
+  si: 3400159,
+  si_in: 6970604,
+  si_out: 7396488,
+  hi: 3403029,
+  hi_in: 7006245,
+  hi_out: 7438581
+};
+const NEEDS = [
+  ["core", "en", "si", "en_in", "si_out"],
+  ["core", "en", "si", "si_in", "en_out"],
+  ["core", "en", "hi", "en_in", "hi_out"],
+  ["core", "en", "hi", "hi_in", "en_out"]
+];
 const CACHE = "ensi-models-1";
 
 const SLICE_MS = 10;        // work between two looks at the mailbox
@@ -26,7 +42,7 @@ const REPORT_MS = 200;       // between two batches of subtitles
 let engine;                  // promise of { x, h }
 let loaded = new Map();      // pack name -> promise
 let queue = Promise.resolve(); // the engine reads one pack at a time
-const ready = [false, false];
+const ready = NEEDS.map(() => false);
 let job = null;
 let out = { p: 0, n: 0 };    // buffer for the engine's output
 
@@ -113,7 +129,7 @@ function loadPack(name, onBytes) {
   return done;
 }
 
-const loading = [null, null];
+const loading = NEEDS.map(() => null);
 function load(from) {
   return (loading[from] ??= (async () => {
     engine ??= start();

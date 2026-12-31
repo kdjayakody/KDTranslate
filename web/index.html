@@ -4,8 +4,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>English ⇄ සිංහල</title>
-<meta name="description" content="English and Sinhala translation as you type, and of film subtitles, entirely on your device.">
+<title>English ⇄ සිංහල / हिन्दी</title>
+<meta name="description" content="English, Sinhala and Hindi translation as you type, and of film subtitles, entirely on your device.">
 <style>
   :root {
     color-scheme: light dark;
@@ -75,11 +75,34 @@
     #cues li { grid-template-columns: 1fr; }
     #film { max-height: none; }
   }
+
+  .language-selector {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+  }
+
+  #language-pair {
+    font: inherit;
+    padding: 8px 14px;
+    border: 1px solid currentColor;
+    border-radius: 10px;
+    background: Canvas;
+    color: CanvasText;
+    cursor: pointer;
+    min-height: 40px;
+  }
+
+  #language-pair:focus-visible {
+    outline: 2px solid #648cff;
+    outline-offset: 3px;
+  }
 </style>
 </head>
 <body>
 <header>
-  <h1>English <span aria-hidden="true">⇄</span> <span lang="si">සිංහල</span></h1>
+  <h1>English <span aria-hidden="true">⇄</span> <span lang="si">සිංහල</span> / <span lang="hi">हिन्दी</span></h1>
   <fieldset>
     <legend hidden>Style</legend>
     <label title="Everyday sentences and written text"><input type="radio" name="style" value="0">General</label>
@@ -87,6 +110,13 @@
   </fieldset>
   <button id="open" type="button">Subtitles</button>
   <input id="file" type="file" accept=".srt,.vtt" aria-label="Subtitle file" hidden>
+  <label class="language-selector">
+    <span>Language</span>
+    <select id="language-pair" aria-label="Language pair">
+      <option value="0" lang="si">සිංහල</option>
+      <option value="2" lang="hi">हिन्दी</option>
+    </select>
+  </label>
   <button id="swap" type="button">Swap languages</button>
 </header>
 <div id="film" hidden>
@@ -112,14 +142,29 @@
 <script type="module">
 import { decode, parse, plan, place, cueText, format } from "./subtitles.js";
 const $ = (id) => document.getElementById(id);
-const LANG = [{ code: "en", name: "English", hint: "Type or paste English" }, { code: "si", name: "සිංහල", hint: "සිංහලෙන් ලියන්න" }];
+const LANG = [
+  { code: "en", name: "English", hint: "Type or paste English" },
+  { code: "si", name: "සිංහල", hint: "සිංහලෙන් ලියන්න" },
+  { code: "hi", name: "हिन्दी", hint: "हिन्दी में लिखें" }
+];
+
+const PAIRS = [
+  [0, 1],
+  [1, 0],
+  [0, 2],
+  [2, 0]
+];
+
+const sourceLang = () => LANG[PAIRS[from][0]];
+const targetLang = () => LANG[PAIRS[from][1]];
 const input = $("input"), output = $("output"), status = $("status");
 const worker = new Worker("worker.js", { type: "module" });
-let from = localStorage.getItem("from") === "1" ? 1 : 0;
+const savedFrom = Number(localStorage.getItem("from"));
+let from = [0, 1, 2, 3].includes(savedFrom) ? savedFrom : 0;
 let style = localStorage.getItem("style") === "1" ? 1 : 0;
 let film = null; // the open subtitle file
 let id = 0;
-const ready = [false, false];
+const ready = PAIRS.map(() => false);
 
 function say(text, bad = false) {
   status.textContent = text;
@@ -127,12 +172,14 @@ function say(text, bad = false) {
 }
 
 function show() {
-  const a = LANG[from], b = LANG[1 - from];
+  const a = sourceLang(), b = targetLang();
+  $("language-pair").value = String(from >= 2 ? 2 : 0);
+  document.querySelector('[name="style"][value="1"]').disabled = from >= 2;
   $("from-name").textContent = a.name; $("from-name").lang = input.lang = a.code;
   $("to-name").textContent = b.name; $("to-name").lang = output.lang = b.code;
   input.placeholder = a.hint;
   localStorage.setItem("from", from);
-  document.querySelector(`[name=style][value="${style}"]`).checked = true;
+  document.querySelector(`[name=style][value="${from >= 2 ? 0 : style}"]`).checked = true;
 }
 
 function setStyle(next) {
@@ -145,10 +192,17 @@ function setStyle(next) {
 
 /** Which language `text` is written in, or `from` if there is too little. */
 function languageOf(text) {
+  const hindi = (text.match(/[\u0900-\u097F]/g) ?? []).length;
   const sinhala = (text.match(/[\u0D80-\u0DFF]/g) ?? []).length;
   const latin = (text.match(/[A-Za-z]/g) ?? []).length;
-  if (from === 0 && sinhala > latin) return 1;
-  if (from === 1 && latin > 3 && sinhala === 0) return 0;
+
+  if (hindi > latin && hindi > sinhala) return 3;
+  if (sinhala > latin && sinhala > hindi) return 1;
+
+  if (latin > 3 && hindi === 0 && sinhala === 0) {
+    return from >= 2 ? 2 : 0;
+  }
+
   return from;
 }
 
@@ -158,13 +212,18 @@ function setDirection(next) {
   if (!ready[from]) worker.postMessage({ type: "load", from });
 }
 
-function translate() {
+function translate(autoDetect = true) {
   const text = input.value;
   $("clear").hidden = !text;
   // Writing the other script switches the direction.
-  if (languageOf(text) !== from) setDirection(languageOf(text));
+  if (autoDetect && languageOf(text) !== from) {
+    setDirection(languageOf(text));
+  }
+  if (text.trim() && !ready[from]) {
+    worker.postMessage({ type: "load", from });
+  }
   if (!text.trim()) { output.textContent = ""; $("copy").hidden = true; }
-  worker.postMessage({ type: "translate", id: ++id, from, style, text });
+  worker.postMessage({ type: "translate", id: ++id, from, style: from >= 2 ? 0 : style, text });
 }
 
 // ---- subtitles ----
@@ -185,7 +244,7 @@ async function openFilm(f) {
   const next = languageOf(text);
   if (next !== from) setDirection(next);
   // Films are talk. General is one click away.
-  if (style !== 1) { style = 1; localStorage.setItem("style", 1); show(); }
+  if (from < 2 && style !== 1) { style = 1; localStorage.setItem("style", 1); show(); }
   $("film").hidden = false;
   document.querySelector("main").hidden = true;
   $("open").hidden = true;
@@ -204,8 +263,8 @@ function translateFilm() {
     const li = document.createElement("li"), time = document.createElement("time");
     const source = document.createElement("div"), target = document.createElement("div");
     time.textContent = cue.time.replace(/[.,]\d+$/, "");
-    source.textContent = cue.source; source.lang = LANG[from].code;
-    target.lang = LANG[1 - from].code;
+    source.textContent = cue.source; source.lang = sourceLang().code;
+    target.lang = targetLang().code;
     cue.edited = undefined;
     target.oninput = () => { cue.edited = target.innerText.replace(/\n+$/, ""); film.unsaved = true; };
     cue.cell = target;
@@ -217,7 +276,7 @@ function translateFilm() {
   $("cues").scrollTop = 0;
   $("download").disabled = true;
   if (ready[from]) say(`Translating ${count(cues.length)} subtitles…`);
-  worker.postMessage({ type: "subtitles", id: ++id, from, style, units: film.units.map((u) => u.text) });
+  worker.postMessage({ type: "subtitles", id: ++id, from, style: from >= 2 ? 0 : style, units: film.units.map((u) => u.text) });
   if (!film.units.length) filmDone();
 }
 
@@ -257,7 +316,7 @@ function download() {
   const text = format(film.file, (cue) => cue.edited ?? cueText(cue));
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
-  link.download = film.name.replace(/(?:\.(?:en|eng|english|si|sin|sinhala))?(\.\w+)$/i, `.${LANG[1 - from].code}$1`);
+  link.download = film.name.replace(/(?:\.(?:en|eng|english|si|sin|sinhala|hi|hin|hindi))?(\.\w+)$/i, `.${targetLang().code}$1`);
   link.click();
   film.unsaved = false;
   setTimeout(() => URL.revokeObjectURL(link.href), 10000);
@@ -284,7 +343,7 @@ worker.onmessage = ({ data }) => {
     ready[data.from] = true;
     if (data.from === from) { $("progress").hidden = true; say(film ? "Translating…" : "Ready."); }
     // Then prepare the other direction, which is a much smaller download.
-    if (!ready[1 - data.from]) worker.postMessage({ type: "load", from: 1 - data.from });
+    // Load the reverse direction only when requested.
   } else if (data.type === "output" && data.id === id) {
     output.textContent = data.text;
     $("copy").hidden = !data.text;
@@ -301,7 +360,7 @@ worker.onmessage = ({ data }) => {
 };
 worker.onerror = () => say("The translation engine could not start. It needs a recent version of Chrome, Edge, Firefox or Safari.", true);
 
-input.oninput = translate;
+input.oninput = () => translate();
 $("retry").onclick = () => { $("retry").hidden = true; say("Loading…"); worker.postMessage({ type: "load", from }); if (film) translateFilm(); else translate(); };
 $("clear").onclick = () => { input.value = ""; input.focus(); translate(); };
 $("open").onclick = () => $("file").click();
@@ -319,12 +378,34 @@ addEventListener("drop", (e) => {
   document.body.classList.remove("drop");
   openFilm(e.dataTransfer.files[0]);
 });
+$("language-pair").onchange = () => {
+  if (keepEdits()) {
+    show();
+    return;
+  }
+
+  const pair = Number($("language-pair").value);
+  const direction = pair + (from % 2);
+
+  output.textContent = "";
+  $("copy").hidden = true;
+  $("progress").hidden = true;
+
+  setDirection(direction);
+
+  if (film) {
+    translateFilm();
+  } else {
+    translate(false);
+  }
+};
+
 $("swap").onclick = () => {
   if (keepEdits()) return;
-  if (film) { setDirection(1 - from); translateFilm(); return; }
+  if (film) { setDirection(from ^ 1); translateFilm(); return; }
   input.value = output.textContent;
   output.textContent = "";
-  setDirection(1 - from);
+  setDirection(from ^ 1);
   input.focus();
   translate();
 };
@@ -334,8 +415,8 @@ $("copy").onclick = async () => {
   setTimeout(() => { $("copy").textContent = "Copy"; }, 1200);
 };
 
-say("Loading the model…");
-setDirection(from);
+say("Select a language and start typing.");
+show();
 </script>
 </body>
 </html>
